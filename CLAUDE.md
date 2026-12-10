@@ -223,11 +223,12 @@ pnpm preview        # serve dist/
 | ------------------ | ------------------------------ | ---------------------------------------------------------------------------- |
 | `ci.yml`           | PRs to main (site/workflow changes) | audit (critical fails), unit tests, format check, build, e2e ×3 devices; pnpm + Chromium cached |
 | `deploy.yml`       | push to main, manual           | build → `build` branch via git worktree; rolls back on failure               |
-| `prettier.yml`     | after a successful deploy      | formats `main` and commits `[skip ci]`                                       |
 | `health-check.yml` | after a successful deploy      | curls every page on stephenlyons.dev                                         |
 | `trufflehog.yml`   | after a successful deploy      | secret scan of `main` and `build` history                                    |
 
-Workflow rules: pin third-party actions to a **SHA with a version comment**; set `permissions:` least-privilege;
+Workflow rules: pin third-party actions to a **SHA with a version comment**; set `permissions:` least-privilege
+(`{}` at the top, a job asks for what it needs); `persist-credentials: false` on any checkout that never pushes;
+every job has a `timeout-minutes`; formatting is enforced by CI's `format:check`, never by a bot pushing to `main`;
 **never expand `${{ github.event.* }}` (or any untrusted value) inside `run:`**. Pass it through `env:`.
 
 ## Non-negotiables
