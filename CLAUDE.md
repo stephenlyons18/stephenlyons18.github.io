@@ -28,7 +28,10 @@ hand-offs. The board and PRs are the coordination layer.
 
 ## Branches
 
-- `main`: release. A push to `main` builds and deploys to the `build` branch (GitHub Pages serves `build`).
+- `main`: release. A push to `main` builds and deploys to the `build` branch (GitHub Pages serves `build`). A
+  ruleset (R63) blocks direct pushes, force-pushes and deletion, and needs a PR whose **Test, build, e2e** check
+  passed, with no bypass. CI skips PRs that touch neither `astro-portfolio/` nor workflows, so for one of those
+  run `gh workflow run ci.yml --ref <head-branch>` to put the check on its head commit.
 - `dev`: integration. Default base for normal work.
 - `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **No epic is open now**: the
   last one, `epic/polish` (R18–R46), merged into `dev` in #54. While an epic exists, work-item branches are cut from
@@ -50,6 +53,9 @@ The repo is **public**, so development is not tracked in public issues. Instead:
   anything with a vulnerability angle. Label `security`, then `tools/board.sh add-issue <#>`. Fixing PRs say `Fixes #N`.
   Closing keywords only fire on the default branch (`main`), so **close the issue by hand** (`gh issue close
   <#> -c "Fixed in #PR"`) when the fixing PR merges into the epic branch or `dev`.
+- **A finding that is still exploitable or still exposed** (a live secret, an open misconfiguration) starts as a
+  private board draft, not a public issue, so the issue doesn't advertise it. Open the issue once it's fixed, if
+  at all, and keep secret values, key hashes and exact locations out of every card, PR and issue.
 - Dependabot PRs land on the board by themselves. Supersede them with a real upgrade PR and close them with a comment.
 
 | Column      | Means                                                                              |
@@ -191,8 +197,9 @@ pnpm preview        # serve dist/
 - **SEO and AI search** come from data, so they can't drift:
   - `src/data/site.ts` (`SITE`, `ROUTES`) drives canonical URLs and Open Graph/Twitter tags in `BaseLayout`
     (every page passes `kind`), plus JSON-LD (`src/lib/seo.ts`: WebSite + Person + a page type).
-  - Endpoints in `src/pages/` build `sitemap.xml`, `robots.txt` (AI crawlers welcome), `llms.txt` and
-    `llms-full.txt` (llmstxt.org).
+  - Endpoints in `src/pages/` build `sitemap.xml`, `robots.txt` (AI crawlers welcome), `llms.txt`,
+    `llms-full.txt` (llmstxt.org) and `.well-known/security.txt` (RFC 9116, from `SECURITY` in `site.ts`; its
+    Expires moves forward with each deploy, so a year without a deploy lets it lapse).
   - `og.png` is the hero piece (`src/lib/ansi/piece.ts` → `pieceToSvg` with fixed colours) rasterised by sharp.
   - A new page needs a `ROUTES` entry; `seo.spec` checks the meta, JSON-LD, sitemap and one `<h1>` with no
     skipped heading levels.
@@ -260,6 +267,9 @@ The repo, PRs, issues, board cards and the site are public or shareable. Never w
 - anything else not needed to understand the change.
 
 Commits end with only the `Co-Authored-By:` line. Grep a PR body for `claude.ai/code/session` before posting it.
+Editing a slip out afterwards doesn't remove it: GitHub keeps every revision of a PR, issue or comment
+(anyone can read them under **edited**), and a pushed commit stays in the PR's read-only `refs/pull/<n>/head`
+after a force-push. Check commit messages and bodies **before** the first push or post.
 
 ## Security (OWASP Top 10, applied to a static site)
 
@@ -267,7 +277,8 @@ Commits end with only the `Co-Authored-By:` line. Grep a PR body for `claude.ai/
   DOM with `textContent` wherever possible.
 - **A05 Misconfiguration / A08 Integrity:** least-privilege workflow tokens, SHA-pinned actions, no `${{ }}` in
   `run:`, no third-party runtime scripts or CDN CSS (fonts are self-hosted). The one exception is the
-  Cloudflare Web Analytics beacon (R57, end of `BaseLayout`), which loads only on the live host.
+  Cloudflare Web Analytics tag (end of `BaseLayout`), kept verbatim as Cloudflare gives it and built only by
+  `deploy.yml` (`CF_ANALYTICS=1`), so local builds, dev, e2e and PR CI never load it.
 - **A06 Vulnerable components:** `pnpm audit --audit-level high` before every PR. New advisories become a
   `security` issue on the board.
 - **A02/A09:** no secrets in the repo (TruffleHog scans history), no `console.log` of anything sensitive in

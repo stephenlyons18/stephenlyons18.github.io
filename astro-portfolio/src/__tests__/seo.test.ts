@@ -1,9 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { jobs } from '../data/experience';
 import projects from '../data/projects';
-import { ROUTES, SITE } from '../data/site';
+import { ROUTES, SECURITY, SITE } from '../data/site';
 import { skills } from '../data/skills';
-import { ldJson, llmsFullTxt, llmsTxt, pageLd, robotsTxt, sitemapXml } from '../lib/seo';
+import {
+    ldJson,
+    llmsFullTxt,
+    llmsTxt,
+    pageLd,
+    robotsTxt,
+    securityTxt,
+    sitemapXml,
+} from '../lib/seo';
 
 const page = { path: '/projects/', title: 'Projects — Stephen Lyons', description: 'x' };
 
@@ -77,4 +85,32 @@ test('robots.txt allows everyone, names AI crawlers, points at the sitemap', () 
     for (const bot of ['GPTBot', 'ClaudeBot', 'PerplexityBot', 'Google-Extended'])
         expect(r).toContain(`User-agent: ${bot}\nAllow: /`);
     expect(r).toContain(`Sitemap: ${SITE.url}/sitemap.xml`);
+});
+
+describe('security.txt (RFC 9116)', () => {
+    const now = new Date('2026-12-03T09:30:00Z');
+    const txt = securityTxt(now);
+    const field = (name: string) =>
+        txt
+            .split('\n')
+            .filter((l) => l.startsWith(`${name}: `))
+            .map((l) => l.slice(name.length + 2));
+
+    test('has the required Contact and exactly one Expires, under a year away', () => {
+        expect(field('Contact')).toEqual([SECURITY.contact]);
+        expect(SECURITY.contact).toMatch(/^https:\/\//);
+        const expires = field('Expires');
+        expect(expires).toHaveLength(1);
+        expect(expires[0]).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00Z$/);
+        const days = (Date.parse(expires[0]!) - now.getTime()) / 86_400_000;
+        expect(days).toBeGreaterThan(300);
+        expect(days).toBeLessThan(365);
+    });
+
+    test('names its canonical URL and policy, and publishes no email address', () => {
+        expect(field('Canonical')).toEqual([`${SITE.url}/.well-known/security.txt`]);
+        expect(field('Policy')).toEqual([SECURITY.policy]);
+        expect(txt).not.toMatch(/@|mailto:/);
+        expect(txt.endsWith('\n')).toBe(true);
+    });
 });

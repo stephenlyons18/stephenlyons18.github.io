@@ -5,7 +5,7 @@
 import type { Job } from '../data/experience';
 import type { Project } from '../data/projects';
 import type { Skill, SkillCategory } from '../data/skills';
-import { ROUTES, SITE, absUrl, type PageKind } from '../data/site';
+import { ROUTES, SECURITY, SITE, absUrl, type PageKind } from '../data/site';
 
 const PERSON_ID = `${SITE.url}/#person`;
 const SITE_ID = `${SITE.url}/#website`;
@@ -230,6 +230,23 @@ export function robotsTxt(): string {
         '# AI search and assistants are welcome to read and cite this portfolio.',
         ...ai.flatMap((a) => [`User-agent: ${a}`, 'Allow: /', '']),
         `Sitemap: ${absUrl('/sitemap.xml')}`,
+        '',
+    ].join('\n');
+}
+
+/**
+ * RFC 9116 security.txt, served at /.well-known/security.txt. `now` is the build time, so the
+ * Expires date moves forward with every deploy.
+ */
+export function securityTxt(now: Date = new Date()): string {
+    const expires = new Date(now.getTime() + SECURITY.expiresInDays * 86_400_000);
+    expires.setUTCHours(0, 0, 0, 0);
+    return [
+        `Contact: ${SECURITY.contact}`,
+        `Expires: ${expires.toISOString().replace('.000Z', 'Z')}`,
+        `Policy: ${SECURITY.policy}`,
+        `Canonical: ${absUrl('/.well-known/security.txt')}`,
+        'Preferred-Languages: en',
         '',
     ].join('\n');
 }

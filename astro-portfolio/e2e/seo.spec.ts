@@ -99,3 +99,16 @@ test('sitemap, robots.txt and llms.txt are served and agree with the routes', as
     expect(await llms.text()).toMatch(/^# Stephen Lyons\n\n> /);
     expect((await request.get('/llms-full.txt')).ok()).toBe(true);
 });
+
+test('/.well-known/security.txt is served as plain text with a contact and a future expiry', async ({
+    request,
+}) => {
+    const res = await request.get('/.well-known/security.txt');
+    expect(res.ok()).toBe(true);
+    expect(res.headers()['content-type']).toMatch(/^text\/plain/);
+    const txt = await res.text();
+    expect(txt).toMatch(/^Contact: https:\/\/github\.com\/.+\/security\/advisories\/new$/m);
+    const expires = txt.match(/^Expires: (.+)$/m)?.[1];
+    expect(Date.parse(expires ?? '')).toBeGreaterThan(Date.now());
+    expect(txt).toContain(`Canonical: ${ORIGIN}/.well-known/security.txt`);
+});

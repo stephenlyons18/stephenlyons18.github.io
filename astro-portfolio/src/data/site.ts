@@ -16,6 +16,17 @@ export const SITE = {
     locale: 'en_US',
 } as const;
 
+/**
+ * Where to report a vulnerability (RFC 9116 security.txt and SECURITY.md). Reports go to GitHub's
+ * private vulnerability reporting, so no email address is published for it.
+ */
+export const SECURITY = {
+    contact: 'https://github.com/stephenlyons18/stephenlyons18.github.io/security/advisories/new',
+    policy: 'https://github.com/stephenlyons18/stephenlyons18.github.io/security/policy',
+    /** RFC 9116 asks for an Expires under a year away; each deploy pushes it forward. */
+    expiresInDays: 364,
+} as const;
+
 export type PageKind = 'home' | 'about' | 'projects' | 'contact' | 'error';
 
 export interface Route {

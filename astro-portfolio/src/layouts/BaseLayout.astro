@@ -46,6 +46,12 @@ const ld =
                   ...(kind === 'about' || kind === 'home' ? { skills } : {}),
               },
           );
+
+// Cloudflare Web Analytics tag, exactly as Cloudflare gives it (R58). Only the deploy build (deploy.yml sets
+// CF_ANALYTICS=1) includes it, so local builds, dev, e2e and PR CI never load it (R59).
+const CF_ANALYTICS =
+    process.env.CF_ANALYTICS === '1' &&
+    `<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "6096a0cee4684281aa38bcde3a1ae1b7"}'></script><!-- End Cloudflare Web Analytics -->`;
 ---
 
 <!doctype html>
@@ -146,16 +152,6 @@ const ld =
 
         <!-- terminal.js is loaded by site.js on idle (or on first Ctrl+K / terminal button). -->
         <script is:inline src="/scripts/site.js" defer></script>
-        <!-- Cloudflare Web Analytics (R57): cookieless page views. Only on the live site, so dev,
-             preview and e2e runs neither send hits nor fetch the beacon. -->
-        <script is:inline>
-            if (/(^|\.)stephenlyons\.dev$/.test(location.hostname)) {
-                var cf = document.createElement('script');
-                cf.defer = true;
-                cf.src = 'https://static.cloudflareinsights.com/beacon.min.js';
-                cf.setAttribute('data-cf-beacon', '{"token": "6096a0cee4684281aa38bcde3a1ae1b7"}');
-                document.body.appendChild(cf);
-            }
-        </script>
+        {CF_ANALYTICS && <Fragment set:html={CF_ANALYTICS} />}
     </body>
 </html>
