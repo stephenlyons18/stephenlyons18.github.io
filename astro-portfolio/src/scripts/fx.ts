@@ -129,7 +129,7 @@ function initDrag() {
         // data-drag="fine": mouse/pen only, so touch scrolling over big art is never hijacked.
         const fineOnly = el.dataset['drag'] === 'fine';
         if (fineOnly) el.style.touchAction = 'auto';
-        let start: { x: number; y: number; id: number } | null = null;
+        let grab: { x: number; y: number; id: number } | null = null;
         let back: Controls | null = null;
         const band = (d: number) => Math.sign(d) * 140 * (1 - 1 / (Math.abs(d) / 260 + 1));
         el.addEventListener('pointerdown', (e) => {
@@ -141,20 +141,20 @@ function initDrag() {
             )
                 return;
             back?.stop();
-            start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+            grab = { x: e.clientX, y: e.clientY, id: e.pointerId };
             el.setPointerCapture(e.pointerId);
             el.classList.add('is-dragging');
             e.preventDefault();
         });
         el.addEventListener('pointermove', (e) => {
-            if (!start || e.pointerId !== start.id) return;
-            const dx = band(e.clientX - start.x);
-            const dy = band(e.clientY - start.y);
+            if (!grab || e.pointerId !== grab.id) return;
+            const dx = band(e.clientX - grab.x);
+            const dy = band(e.clientY - grab.y);
             el.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx * 0.06}deg)`;
         });
         const drop = (e: PointerEvent) => {
-            if (!start || e.pointerId !== start.id) return;
-            start = null;
+            if (!grab || e.pointerId !== grab.id) return;
+            grab = null;
             el.classList.remove('is-dragging');
             const from = el.style.transform || 'none';
             el.style.transform = '';

@@ -115,6 +115,8 @@ All of these are cheap, so run them. Don't hand back unverified work.
 ```bash
 pnpm install --frozen-lockfile  # ~5s
 pnpm test           # Vitest unit tests, <1s. Data integrity + build-time art generators.
+pnpm lint           # Oxlint (.oxlintrc.json), warnings fail. A disable comment names its rule and says why.
+pnpm typecheck      # tsc --noEmit over every .ts/.tsx (astro check doesn't support TypeScript 7 yet).
 pnpm build          # ~4s. esbuild scripts → astro build → postbuild.mjs (relative paths, CSP meta)
 pnpm e2e            # Playwright vs the built site, 3 device projects (desktop/laptop/mobile). Build first.
 pnpm format         # Prettier (config: .prettierrc.json). CI runs format:check.
@@ -223,7 +225,7 @@ pnpm preview        # serve dist/
 
 | Workflow           | Trigger                        | Does                                                                         |
 | ------------------ | ------------------------------ | ---------------------------------------------------------------------------- |
-| `ci.yml`           | PRs to main (site/workflow changes) | audit (high fails), unit tests, format check, build, e2e ×3 devices; pnpm + Chromium cached |
+| `ci.yml`           | PRs to main (site/workflow changes) | audit (high fails), lint, typecheck, unit tests, format check, build, e2e ×3 devices; pnpm + Chromium cached |
 | `deploy.yml`       | push to main, manual           | build → `build` branch via git worktree; rolls back on failure               |
 | `health-check.yml` | after a successful deploy      | curls every page on stephenlyons.dev                                         |
 | `trufflehog.yml`   | after a successful deploy      | secret scan of `main` and `build` history                                    |
@@ -330,7 +332,7 @@ pick silently and don't build both. Art passes are expensive to throw away: show
 viewports) before applying a new look site-wide. If the user is away, do the parts that don't depend on the answer,
 leave the item in Backlog with `needs decision` in its State line, and say so.
 
-**Done means:** `pnpm test`, `pnpm build`, `pnpm e2e` and `pnpm format:check` are green; screenshots or video at
+**Done means:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e` and `pnpm format:check` are green; screenshots or video at
 all three viewports for anything visual; `pnpm audit --audit-level high` reviewed; `README.md`/this file updated
 if a command, convention or page changed; a PR into the epic branch (or `dev`) naming its board id with a report that
 separates **what you verified by running** from **what you inferred**; the board card linked and moved; any

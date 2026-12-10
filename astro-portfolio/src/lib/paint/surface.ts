@@ -269,7 +269,12 @@ export class Surface {
                 nx1 = -1,
                 ny0 = Infinity,
                 ny1 = -1;
-            if (!all) ((nx0 = c.px0), (nx1 = c.px1), (ny0 = c.py0), (ny1 = c.py1));
+            if (!all) {
+                nx0 = c.px0;
+                nx1 = c.px1;
+                ny0 = c.py0;
+                ny1 = c.py1;
+            }
             for (let y = y0; y <= y1; y++)
                 for (let x = x0, i = y * W + x0; x <= x1; x++, i++) {
                     const m = this.maskOf(c, i, now);
@@ -290,7 +295,12 @@ export class Surface {
                         if (y > ny1) ny1 = y;
                     }
                 }
-            if (all) ((c.px0 = nx0), (c.px1 = nx1), (c.py0 = ny0), (c.py1 = ny1));
+            if (all) {
+                c.px0 = nx0;
+                c.px1 = nx1;
+                c.py0 = ny0;
+                c.py1 = ny1;
+            }
             if (c.empty) {
                 this.chunks.delete(c.index);
                 onDrop?.(c);

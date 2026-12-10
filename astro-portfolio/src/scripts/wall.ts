@@ -230,12 +230,14 @@ function place(plans: Plan[], keep: Placed[] = [], limit = Infinity) {
             }
             misses++;
         };
+        // Plans left, room for more, and not stuck. tryOne() moves i, out and misses.
+        const more = () => i < plans.length && out.length < target && misses < MAX_MISSES;
         const step = (left: () => number) => {
             if (run !== generation) return;
             // At least one try per slice, more while the slice has time.
             do tryOne();
-            while (i < plans.length && out.length < target && misses < MAX_MISSES && left() > 12);
-            if (i < plans.length && out.length < target && misses < MAX_MISSES) idle(step);
+            while (more() && left() > 12);
+            if (more()) idle(step);
             else {
                 planning = null;
                 commit(out, hosts, run);

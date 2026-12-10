@@ -4,7 +4,6 @@ import { renderBubble } from '../lib/ansi/bubble';
 import { hash } from '../lib/ansi/grid';
 import {
     PIECE_CLASSES,
-    balanceLines,
     pieceChars,
     pieceToSvg,
     pieceToText,
@@ -360,7 +359,7 @@ describe('pieceToSvg', () => {
     test('painted in order, the paths reproduce every opaque unit exactly', () => {
         for (const piece of [p, renderPiece('Stephen Lyons', { style: 'wild' })]) {
             const svg = pieceToSvg(piece);
-            const got = new Array<string>(piece.w * piece.h).fill('');
+            const got = Array.from({ length: piece.w * piece.h }, () => '');
             for (const [, c, d] of svg.matchAll(/<path class="(p-[a-z0-9]+)" d="([^"]*)"/g)) {
                 if (c === 'p-os') continue; // mist dots, not cells
                 let x = 0;

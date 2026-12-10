@@ -136,7 +136,8 @@ function measure(): void {
     const had = surface.chunks.size ? surface.serialize(now) : null;
     const scale = cell / next;
     const fading = surface.fading;
-    for (const i of [...tiles.keys()]) dropTile(i);
+    // Deleting the entry being visited is safe in a Map's for-of.
+    for (const i of tiles.keys()) dropTile(i);
     cell = next;
     surface = new Surface(cols, rows);
     surface.fading = fading;
@@ -179,7 +180,10 @@ function dropTile(index: number): void {
 
 function pixelOf(i: number): number {
     const hex = surface.palette[i]!;
-    if (pixelHex[i] !== hex) ((pixelHex[i] = hex), (pixels[i] = hexToPixel(hex)));
+    if (pixelHex[i] !== hex) {
+        pixelHex[i] = hex;
+        pixels[i] = hexToPixel(hex);
+    }
     return pixels[i]!;
 }
 
@@ -525,7 +529,10 @@ document.addEventListener(
     { passive: true },
 );
 document.addEventListener('mouseout', (e) => {
-    if (!e.relatedTarget) ((overSurface = false), showRing());
+    if (!e.relatedTarget) {
+        overSurface = false;
+        showRing();
+    }
 });
 
 // ── Size: the menu slider, [ and ], and Shift + wheel ──────────────────────────────────────
@@ -722,7 +729,10 @@ function drawPreview(): void {
             const cy = Math.floor(waveY(x)) + dy;
             const a = w * amount;
             const wet = s.deposit(cx, cy, cap.pen ? w : a * kc, a * kw, col, 0);
-            if (wet > th) (s.setWet(cx, cy, th), d.overflow(cx, cy, wet - th, col));
+            if (wet > th) {
+                s.setWet(cx, cy, th);
+                d.overflow(cx, cy, wet - th, col);
+            }
         });
     for (let x = size + 1; x < W - size - 1; x += 0.5) spray(x, 0.06);
     // Hold still at three points for a moment: what a visitor does to make it run.
@@ -791,7 +801,10 @@ function loadArt(): void {
 }
 window.addEventListener('pagehide', saveArt);
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') (saveArt(), endStroke());
+    if (document.visibilityState === 'hidden') {
+        saveArt();
+        endStroke();
+    }
 });
 
 // ── Theme and motion ─────────────────────────────────────────────────────────────────────────

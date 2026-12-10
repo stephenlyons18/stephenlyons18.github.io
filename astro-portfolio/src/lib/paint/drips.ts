@@ -213,7 +213,10 @@ export class Drips {
                 }
                 // The bottom of the page: what's left runs off the edge, so the bead pins there
                 // (and the run settles, rather than restarting every frame).
-                if (d.y >= s.rows - 1) ((d.v = 0), (d.vol = Math.min(d.vol, PIN * 0.99)));
+                if (d.y >= s.rows - 1) {
+                    d.v = 0;
+                    d.vol = Math.min(d.vol, PIN * 0.99);
+                }
             } else d.still += dt;
             this.placeBead(d, now);
             if (d.still > SETTLE) this.list.splice(k, 1);

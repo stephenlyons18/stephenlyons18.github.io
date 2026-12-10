@@ -270,6 +270,7 @@ function ListView() {
 
     useLayoutEffect(() => {
         if (!hovered) {
+            // oxlint-disable-next-line react/set-state-in-effect -- clears the card's place before paint (R87)
             setPos(null);
             return;
         }
@@ -277,7 +278,7 @@ function ListView() {
         const ro = new ResizeObserver(place);
         if (wrapRef.current) ro.observe(wrapRef.current);
         return () => ro.disconnect();
-    }, [hovered]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [hovered]); // oxlint-disable-line react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps -- place() reads refs; re-place only when the hovered chip changes (R87: useEffectEvent)
 
     // Tap outside clears a tapped-open card on touch devices.
     useEffect(() => {
@@ -315,8 +316,12 @@ function ListView() {
                                         !isHovered && relatedSet !== null && relatedSet.has(s.name);
                                     const isDimmed = hovered !== null && !isHovered && !isRelated;
                                     return (
+                                        // A focusable <li> that shows its card on focus, hover or tap. It should be a
+                                        // real button; that change is R87's.
+                                        // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
                                         <li
                                             key={s.name}
+                                            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
                                             tabIndex={0}
                                             data-skill={s.name}
                                             className={
@@ -858,7 +863,7 @@ export default function SkillGraph({ height = 700 }: { height?: number }) {
             attributeFilter: ['data-theme', 'data-accessibility-font'],
         });
         return () => mo.disconnect();
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    }, []); // oxlint-disable-line react/exhaustive-effect-dependencies -- draw() reads refs; subscribe once (R87: useEffectEvent)
 
     useEffect(() => {
         const container = containerRef.current;
@@ -1085,6 +1090,7 @@ export default function SkillGraph({ height = 700 }: { height?: number }) {
 
         return () => {
             ro.disconnect();
+            // oxlint-disable-next-line react/exhaustive-deps -- a counter, not a DOM ref: bumping the live value is the point
             settleGenRef.current++; // a settle in progress stops at its next slice
             simRef.current?.stop();
             window.removeEventListener('resize', onResize);
@@ -1099,18 +1105,18 @@ export default function SkillGraph({ height = 700 }: { height?: number }) {
             canvas.removeEventListener('touchmove', onTouchMove);
             canvas.removeEventListener('touchend', onTouchEnd);
         };
-    }, [effectiveHeight]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [effectiveHeight]); // oxlint-disable-line react/exhaustive-effect-dependencies -- handlers read refs; rebuild only when the height changes (R87)
 
     // The card mounts after the hover state renders — anchor it immediately so
     // it never flashes at the origin.
     useLayoutEffect(() => {
         if (hoveredName) positionCard();
-    }, [hoveredName]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [hoveredName]); // oxlint-disable-line react/exhaustive-effect-dependencies -- positionCard() reads refs (R87: useEffectEvent)
 
     useEffect(() => {
         activeCatRef.current = activeCategories;
         draw();
-    }, [activeCategories]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [activeCategories]); // oxlint-disable-line react/exhaustive-effect-dependencies -- draw() reads refs (R87: useEffectEvent)
 
     function toggleCategory(cat: SkillCategory) {
         setActiveCategories((prev) => {
