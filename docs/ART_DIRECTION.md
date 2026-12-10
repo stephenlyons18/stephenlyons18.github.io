@@ -280,6 +280,40 @@ the visitor puts it there.
 - **Cost:** `paint.js` (~9 KB gzipped) loads on first use, not with the page. Paint is canvas chunks of 64 cell rows
   that exist only where there is paint, written as dirty rectangles; the page never widens.
 
+## Canvas (R92–R94, user direction 2026-12-10)
+
+A place to paint for its own sake: the visitor picks a **graffiti spot**, paints it with the same spray engine,
+keeps it, and exports it as an image. Opened from the paint menu, never from the header nav.
+
+**Spots (R92), from research on where graffiti is actually painted:**
+
+| Spot | Why it's a spot | What's drawn |
+| --- | --- | --- |
+| **Brick wall** | The default wall of every city; the site's own wall is brick. | Running bond (7 × 2-cell bricks, 1-cell recessed mortar), chips, crumbled mortar; worn walls get **buff** patches (flat grey rolled over old tags). |
+| **Concrete** | Freeway noise walls and underpasses are now the most common walls to find graffiti on. | Poured panels on a 48 × 32 grid, form-tie holes, pits, cracks, water stains; wrecked walls spall. |
+| **Boxcar** | Freight cars sit on sidings for long periods and carry pieces for years; boxcar monikers predate spray graffiti. | Side posts with a lit edge and rivets, a ribbed sliding door, top chord and sill, rust patches and streaks, wheels, track. |
+| **Subway car** | The canvas of the 1970s–80s yards, until the clean-train programme ended it in 1989. | Fluted stainless lower panels, a band of windows with a reflection, double doors, scratched glass, grime toward the bottom. |
+| **Storm channel** | The concrete flood channels of Los Angeles, lined in the 1930s after the 1938 flood: miles of sloped grey wall. | A chain-link fence and coping, the sloped wall with joints, outfall pipes with stains, a waterline band, the floor and a trickle of water. |
+| **Roll-down gate** | Storefront shutters, down after closing, long a canvas (and the reason New York phased out solid gates). | Slats (a lit lip, the face, a groove), guide rails, a lock bar, brick piers between storefronts, rust, grime. |
+
+- **Wear** (Fresh, Worn, Wrecked) adds cracks, rust, stains, buff patches and missing bits; **New variant**
+  re-seeds the spot. Masonry hangs off a fixed grid from the top left, so a resize never moves a brick; vehicles
+  and the channel are laid out to the board's height, wheels and track always on screen.
+- **Same look as the site:** cells are the paint's square cells, each a 2 × 2 dither of `░ ▒ ▓ █`. Colours are
+  **theme tokens mixed into `--bg-primary`** (`SLOT_TOKENS` in `src/data/canvas.ts`): `--ui` faces, `--ui-3`
+  mortar and rails, `--ui-2` chips and water, `--title-x1` rust, `--title-x2` shadow and glass, `--title-ink`
+  cracks, `--white` glints. So a spot is dark and moody (paint pops on it) and re-colours with the theme.
+  Pink (`--accent`) is never used in a spot.
+- **Tooth:** each cell records how much spray sticks: mortar ~0.6, cracks 0.15, gate grooves 0.55, water 0.
+  Light coats let the texture show through; more passes cover it. Physics in R94.
+
+Sources (research, 2026-12-10): [Graffiti in New York City](https://en.wikipedia.org/wiki/Graffiti_in_New_York_City),
+[Clean Trains (99% Invisible)](https://99percentinvisible.org/episode/clean-trains/),
+[Getting Up, Staying Up: graffiti in the L.A. River (PBS SoCal)](https://www.pbssocal.org/confluence/getting-up-staying-up-history-of-graffiti-in-the-la-river),
+[Los Angeles River](https://en.wikipedia.org/wiki/Los_Angeles_River),
+[New York's metal gates as street art (Fast Company)](https://www.fastcompany.com/3054281/artists-are-turning-new-york-citys-ugly-metal-gates-into-stunning-street-art),
+[Railroading and graffiti (Trains)](https://www.trains.com/trn/videos-photos/photos/photo-galleries/railroading-and-the-illegal-art-of-graffiti).
+
 ## What art may never do
 
 - Sit behind body copy, form fields or the terminal text. Art lives in headers, margins, separators and the

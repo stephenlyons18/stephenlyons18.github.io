@@ -33,8 +33,8 @@ hand-offs. The board and PRs are the coordination layer.
   passed, with no bypass. CI skips PRs that touch neither `astro-portfolio/` nor workflows, so for one of those
   run `gh workflow run ci.yml --ref <head-branch>` to put the check on its head commit.
 - `dev`: integration. Default base for normal work.
-- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **No epic is open now**: the
-  last one, `epic/hardening` (R68–R71), merged into `dev` in #110. While an epic exists, work-item branches are cut from
+- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **Open now: `epic/canvas`** (R92–R94,
+  canvas mode). The last one, `epic/audit` (R81–R90), merged into `dev` in #125. While an epic exists, work-item branches are cut from
   it and PR into it. When the epic is done, it PRs into `dev` as one grouped PR (that's where the user signs off),
   and the branch is deleted after merge. With no epic open, items branch from and PR into `dev`.
 - Archive and media branches are never merged: `archive/old-html` (the pre-Astro site), `pr-media` (PR screenshots).
@@ -198,6 +198,9 @@ pnpm preview        # serve dist/
 - **Content is typed data**, one source per concept: `src/data/projects.ts`, `src/data/skills.ts` (weight 1–10
   → node radius; `connections` must be **bidirectional**, which tests enforce), and job history. Pages, the
   terminal and the graph all read from these, so never hand-copy content into a second place.
+- **Canvas surfaces** (R92) are pure generators in `src/lib/canvas/` (cells, dither, tooth; any size, seeded),
+  with the spots, wear and colour slots in `src/data/canvas.ts`. They run in the browser (the canvas draws a
+  spot once per open, resize or theme change), so keep them linear in cells.
 - **Build-time art** lives in `src/lib/` (pure TS, unit-tested). It is rendered by Astro components into
   static, `aria-hidden` art with a real text equivalent, so art costs zero runtime JS. Title pieces
   (`src/lib/ansi/piece.ts`, `bubble.ts`) are inline SVG on a half-block grid, drips and dividers are text
