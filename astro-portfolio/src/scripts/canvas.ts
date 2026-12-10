@@ -20,7 +20,7 @@ import {
     type SurfaceId,
     type WearId,
 } from '../data/canvas';
-import { makeSurface, surfaceDots, surfacePalette } from '../lib/canvas/surfaces';
+import { makeSurface, surfaceDots, surfacePalette, type SurfaceMap } from '../lib/canvas/surfaces';
 import { cssToHex, hexToPixel } from '../lib/paint/spray';
 import { readStore, writeStore } from './storage';
 
@@ -110,7 +110,7 @@ function resolvePalette(): void {
     colors = surfacePalette((t) => cssToHex(cs.getPropertyValue(t))).map(hexToPixel);
 }
 
-function paintInto(cv: HTMLCanvasElement, id: SurfaceId, cols: number, rows: number): void {
+function paintInto(cv: HTMLCanvasElement, id: SurfaceId, cols: number, rows: number): SurfaceMap {
     const m = makeSurface(id, cols, rows, seedOf(id), wearLevel());
     cv.width = cols * 2;
     cv.height = rows * 2;
@@ -118,13 +118,23 @@ function paintInto(cv: HTMLCanvasElement, id: SurfaceId, cols: number, rows: num
     const img = ctx.createImageData(cv.width, cv.height);
     surfaceDots(m, colors, new Uint32Array(img.data.buffer));
     ctx.putImageData(img, 0, 0);
+    return m;
 }
 
 let grid = { cols: 0, rows: 0, cell: 6 };
 function drawBg(): void {
     const { cols, rows, cell } = grid;
     if (!cols || !rows) return;
-    paintInto(bg, settings.surface, cols, rows);
+    const m = paintInto(bg, settings.surface, cols, rows);
+    // The paint feels the spot (R94): its tooth per cell, how much it soaks, how fast runs go.
+    const s = spot();
+    window.slPaint?.texture({
+        cols,
+        rows,
+        tooth: m.tooth,
+        absorb: s.absorb,
+        speed: s.slip * s.slope,
+    });
     bg.style.width = `${cols * cell}px`;
     bg.style.height = `${rows * cell}px`;
 }

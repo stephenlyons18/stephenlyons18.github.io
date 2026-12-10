@@ -63,6 +63,9 @@ sprays and two fingers scroll; with paint off, nothing you do paints.
 wrecked) and a new variant from **Spot**; the paint menu works the same inside it; paint is kept per spot (in
 localStorage, gzipped) until you clear it; **Export PNG** downloads the spot and your paint at 4 px per dither dot.
 **Esc** or ✕ closes it. The spot re-colours when you change the colour theme.
+Paint feels the spot: it sticks less in mortar, cracks and grooves, porous masonry soaks it (fewer, shorter
+drips than on a train), runs slow on the channel's slope and end at its water, and a can held down for long cools,
+weakens and sputters until you let go for a moment.
 
 ## Develop
 

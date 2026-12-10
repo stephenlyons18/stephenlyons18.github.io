@@ -1,3 +1,5 @@
+import type { Texture } from '../lib/paint/surface';
+
 /**
  * What paint.ts exposes on `window.slPaint`, and canvas.ts on `window.slCanvas` (R93). Types only:
  * site.ts and canvas.ts call these, so importing this file adds no bytes to a bundle.
@@ -20,6 +22,8 @@ export interface PaintApi {
     toggle(on?: boolean): void;
     /** Paint the board instead of the page (null: back to the page). */
     board(opts: BoardOpts | null): void;
+    /** The board's surface under the paint (R94): tooth per cell, absorption, run speed. */
+    texture(t: Texture | null): void;
     /** Draw the board's paint onto `ctx`, one dither dot as `scale` px. */
     drawPaint(ctx: CanvasRenderingContext2D, scale: number): void;
     /** Wipe the paint of whatever is being painted, and its kept copy. */

@@ -306,7 +306,26 @@ keeps it, and exports it as an image. Opened from the paint menu, never from the
   cracks, `--white` glints. So a spot is dark and moody (paint pops on it) and re-colours with the theme.
   Pink (`--accent`) is never used in a spot.
 - **Tooth:** each cell records how much spray sticks: mortar ~0.6, cracks 0.15, gate grooves 0.55, water 0.
-  Light coats let the texture show through; more passes cover it. Physics in R94.
+  Light coats let the texture show through; more passes cover it.
+
+**Paint physics v3 (R94):** the paint feels the spot. All of it is pure code in `src/lib/paint/` (unit-tested);
+the page's paint is a smooth wall that soaks nothing, so it keeps its feel.
+- **Tooth:** a coat lands × the cell's tooth: a mortar joint takes ~60% of a pass, a crack 15%, water nothing.
+  Spray across brick and the joints stay lighter until more passes fill them, as on a real wall.
+- **Absorb:** porous surfaces drink the wet load (brick .35, concrete .45, channel .4; steel ~0, subway 0), so
+  the same hold drips less and shorter on masonry than on a train. Shown in the R94 shots.
+- **Runs feel the surface:** head speed × slip × slope (the channel's sloped wall .7, smooth steel 1.1–1.2), and
+  it catches crossing a recess (× 0.45 + 0.55·tooth): slower across each mortar joint or gate groove. A run that
+  meets running water (the channel's stream, tooth 0) ends there: the water carries it off.
+- **Can pressure:** a can's propellant cools as it boils off, and a cold can has less pressure. After 2.5s of
+  continuous spray the output falls 6% a second, to 62%, and it **sputters**: droplets drop out of the pass and
+  now and then come out as a heavy spit (a dot in `█`). Letting go warms it back (time constant 1s), so pulsing the
+  cap, as writers do, keeps it strong. The first time it gets cold the status says so. The block pen is a marker,
+  not a can: no pressure. This applies on the page too, but a 2.5s grace means a normal stroke never feels it.
+- **Kept paint** is restored as it was sprayed: the texture isn't applied a second time.
+- **Cost:** a stamp's cells and distances are cached per cap, width and mist, so a stamp no longer computes a
+  distance for every cell of its box: a full-width jumbo stamp 318 → 175 µs, a chisel 9 → 2 µs (Node, same
+  cells and random draws as before: a test checks every cap at every width).
 
 **Canvas mode (R93):**
 - **Paint menu → Open canvas** opens a full-screen dialog: a bar (spot, **Paint**, **Export PNG**, ✕) over the

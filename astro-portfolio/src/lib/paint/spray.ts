@@ -146,6 +146,34 @@ export function capExtent(cap: Cap, size: number, far = 0): number {
 }
 
 /**
+ * The cells a stamp can touch, with their distances, cached per cap, size and mist (R94): a stamp
+ * used to compute a distance for every cell of its square box, every time; a jumbo cap at full width
+ * tests ~8,600 cells to hit ~6,500. Packed [dx, dy, d] triplets, **bottom row first**. The same cells
+ * in the same order as before, so the same random draws give the same paint.
+ */
+const stampCells = new WeakMap<Cap, Map<string, Float64Array>>();
+function cellsOf(cap: Cap, size: number, mist: number): Float64Array {
+    let byKey = stampCells.get(cap);
+    if (!byKey) stampCells.set(cap, (byKey = new Map()));
+    const key = `${size}|${mist}`;
+    let cells = byKey.get(key);
+    if (cells) return cells;
+    const R = capExtent(cap, size, mist);
+    const reach = cap.reach + 0.4 * mist;
+    const out: number[] = [];
+    for (let dy = R; dy >= -R; dy--)
+        for (let dx = -R; dx <= R; dx++) {
+            const d = capDist(cap, dx, dy, size);
+            if (!cap.square && d > reach) continue;
+            out.push(dx, dy, d);
+        }
+    // A few sizes per cap are in use at a time (the width slider has ten steps).
+    if (byKey.size > 24) byKey.clear();
+    byKey.set(key, (cells = Float64Array.from(out)));
+    return cells;
+}
+
+/**
  * One pass of the cap at a cell: calls `fn(dx, dy, w)` for every cell it touches, **bottom row
  * first** (paint runs from the bottom of a blob, so drips start there; see Drips.overflow). Held
  * farther from the wall (`far` > 0) a round cap also mists a little past its ring.
@@ -158,16 +186,41 @@ export function stamp(
     far = 0,
 ): void {
     const mist = cap.pen || cap.square ? 0 : far;
-    const R = capExtent(cap, size, mist);
-    const reach = cap.reach + 0.4 * mist;
-    for (let dy = R; dy >= -R; dy--)
-        for (let dx = -R; dx <= R; dx++) {
-            const d = capDist(cap, dx, dy, size);
-            if (!cap.square && d > reach) continue;
-            let w = cap.profile(d, rnd);
-            if (mist && rnd() < 0.06 * mist) w += 0.3;
-            if (w > 0) fn(dx, dy, w);
-        }
+    const cells = cellsOf(cap, size, mist);
+    for (let i = 0; i < cells.length; i += 3) {
+        let w = cap.profile(cells[i + 2]!, rnd);
+        if (mist && rnd() < 0.06 * mist) w += 0.3;
+        if (w > 0) fn(cells[i]!, cells[i + 1]!, w);
+    }
+}
+
+/**
+ * Can pressure (R94). An aerosol's propellant cools as it boils off, and a colder can has less
+ * pressure: a long continuous spray comes out weaker and starts to sputter (droplets instead of a
+ * fine mist), and it recovers while the button is up. Writers pulse the cap for that reason.
+ *
+ * Modelled as `chill`: seconds of spray, bleeding off with time constant COOL.RECOVER while not
+ * spraying. The first COOL.GRACE seconds cost nothing; past that the output falls COOL.RATE a
+ * second, to COOL.MIN.
+ */
+export const COOL = { GRACE: 2.5, RATE: 0.06, MIN: 0.62, RECOVER: 1 } as const;
+
+/** Chill after `dt` seconds, spraying or not. */
+export function chillAfter(chill: number, dt: number, spraying: boolean): number {
+    return spraying ? chill + dt : chill * Math.exp(-dt / COOL.RECOVER);
+}
+
+/** Output (× flow) for a can this chilled: 1 when warm, COOL.MIN at the coldest. */
+export function pressure(chill: number): number {
+    return Math.max(COOL.MIN, 1 - COOL.RATE * Math.max(0, chill - COOL.GRACE));
+}
+
+/**
+ * Sputter at an output: the chance a cell's droplets drop out of a pass (0 until the output falls
+ * below 0.9, then up to ~0.3 at the coldest). A dropout's paint comes out as the odd heavy spit.
+ */
+export function sputter(p: number): number {
+    return Math.max(0, (0.9 - p) / (0.9 - COOL.MIN)) * 0.3;
 }
 
 /** `#rgb` / `#rrggbb` (any case, `#` optional) → `#rrggbb`, or null. */
