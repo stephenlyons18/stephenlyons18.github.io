@@ -250,7 +250,10 @@ function buildLetter(
                 for (let y = PAD; y < PAD + LETTER_H; y++)
                     if (at(m, x, y)) right = Math.max(right, x);
             const cy = PAD + Math.floor(LETTER_H / 2) - 1;
-            for (let x = right + 1; x <= right + 3; x++) (set(m, x, cy), set(m, x, cy + 1));
+            for (let x = right + 1; x <= right + 3; x++) {
+                set(m, x, cy);
+                set(m, x, cy + 1);
+            }
             for (let k = 0; k < 5; k++)
                 for (let y = cy - 4 + k; y <= cy + 5 - k; y++) set(m, right + 4 + k, y);
         }
@@ -302,7 +305,7 @@ export function renderPiece(text: string, opts: PieceOptions = {}): Piece {
         const { fill, gw } = buildLetter(ch, o, rand, i === firstIdx, i === lastIdx);
         const dy = ch === ' ' ? 0 : Math.round(rand() * o.bounce);
         if (ch !== ' ') letters.push({ fill, ox: cx - PAD, oy: dy - PAD, gw, ch });
-        cx += gw + (ch === ' ' ? 0 : o.gap) + (ch === ' ' ? 0 : 0);
+        cx += gw + (ch === ' ' ? 0 : o.gap);
     });
 
     // 2. A canvas big enough for every letter's padded grid, the extrusion and the drips.
@@ -353,7 +356,11 @@ export function renderPiece(text: string, opts: PieceOptions = {}): Piece {
             let sx = 0;
             let n = 0;
             for (let y = PAD; y < PAD + LETTER_H; y++)
-                for (let x = 0; x < f.w; x++) if (at(f, x, y)) ((sx += x), n++);
+                for (let x = 0; x < f.w; x++)
+                    if (at(f, x, y)) {
+                        sx += x;
+                        n++;
+                    }
             const cxl = sx / Math.max(1, n);
             const base = PAD + Math.round(LETTER_H * 0.72) + (li % 2);
             // No dark line through a letter with a counter low down (B, R, A, D, O, Q, 6, 8, 0): it
@@ -392,7 +399,11 @@ export function renderPiece(text: string, opts: PieceOptions = {}): Piece {
                 let sx = 0;
                 let n = 0;
                 for (let y = PAD; y < PAD + LETTER_H; y++)
-                    for (let x = 0; x < f.w; x++) if (at(f, x, y)) ((sx += x), n++);
+                    for (let x = 0; x < f.w; x++)
+                        if (at(f, x, y)) {
+                            sx += x;
+                            n++;
+                        }
                 const s0 = Math.round(sx / Math.max(1, n) + PAD + LETTER_H * 0.7) + (li % 4) - 1;
                 for (let y = PAD + LETTER_H / 2; y < PAD + LETTER_H - 1; y++)
                     for (let x = 0; x < f.w; x++) {
@@ -517,11 +528,11 @@ export function renderPiece(text: string, opts: PieceOptions = {}): Piece {
             }
         for (const i of cloud) cells[i] = C['p-bg'];
         // Bubbles: small discs just off the cloud's edge.
-        const disc = (cx: number, cy: number, rad: number) => {
+        const disc = (px: number, py: number, rad: number) => {
             for (let dy = -rad; dy <= rad; dy++)
                 for (let dx = -rad; dx <= rad; dx++)
-                    if (dx * dx + dy * dy <= rad * rad + rad && !get(cx + dx, cy + dy))
-                        put(cx + dx, cy + dy, C['p-bg']);
+                    if (dx * dx + dy * dy <= rad * rad + rad && !get(px + dx, py + dy))
+                        put(px + dx, py + dy, C['p-bg']);
         };
         let made = 0;
         for (let t = 0; t < 600 && made < Math.max(4, Math.round(W / 18)); t++) {
@@ -741,7 +752,10 @@ export function balanceLines(text: string, lines = 2): string[] {
         if (left === 1) {
             const all = [...acc, words.slice(start).join(' ')];
             const score = Math.max(...all.map((l) => l.length));
-            if (score < bestScore) ((bestScore = score), (best = all));
+            if (score < bestScore) {
+                bestScore = score;
+                best = all;
+            }
             return;
         }
         for (let i = start + 1; i <= words.length - left + 1; i++)

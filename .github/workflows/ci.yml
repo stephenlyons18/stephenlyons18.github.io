@@ -59,6 +59,12 @@ jobs:
       - name: Audit — high or critical fails the build
         run: pnpm audit --audit-level high
 
+      - name: Lint (Oxlint)
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
       - name: Unit tests
         run: pnpm test
 

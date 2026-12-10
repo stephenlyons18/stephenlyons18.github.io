@@ -64,6 +64,8 @@ cd astro-portfolio
 pnpm install
 pnpm dev            # http://localhost:4321
 pnpm test           # unit tests
+pnpm lint           # Oxlint
+pnpm typecheck      # tsc --noEmit
 pnpm build          # → dist/
 pnpm e2e            # Playwright against the build (run `pnpm exec playwright install chromium` once)
 pnpm format         # Prettier
@@ -73,7 +75,7 @@ pnpm format         # Prettier
 
 | Workflow           | When                              | What                                                        |
 | ------------------ | --------------------------------- | ----------------------------------------------------------- |
-| `ci.yml`           | PRs to `main`                     | audit (high fails), unit tests, format check, build, e2e on 3 devices (cached) |
+| `ci.yml`           | PRs to `main`                     | audit (high fails), lint, typecheck, unit tests, format check, build, e2e on 3 devices (cached) |
 | `deploy.yml`       | push to `main`                    | build and publish `dist/` to the `build` branch (with rollback) |
 | `health-check.yml` | after deploy                      | probe every live page                                       |
 | `trufflehog.yml`   | after deploy                      | secret-scan `main` and `build` history                      |
