@@ -385,8 +385,8 @@ const lift = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
     if (stroke?.id === e.pointerId) {
         // A quick dab or flick can start and end between two frames: spray what the loop
-        // hasn't, or it leaves no paint at all.
-        if (stroke.pts.length || !stroke.sprayed) {
+        // hasn't, or it leaves no paint at all. (Not when the browser cancels the pointer.)
+        if (e.type === 'pointerup' && (stroke.pts.length || !stroke.sprayed)) {
             sprayFrame(1 / 60, performance.now() / 1000);
             wake();
         }
