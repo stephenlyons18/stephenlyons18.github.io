@@ -5,11 +5,12 @@
 import { ACCESSIBILITY_KEY, DEFAULT_THEME, THEME_KEY, TITLE_STYLE_KEY } from '../data/themes';
 import { PAINT_ART_KEY } from '../data/paint';
 import { readStore, writeStore } from './storage';
+import type { PaintApi } from './paintApi';
 
 declare global {
     interface Window {
         openTerminal?: () => void;
-        slPaint?: { toggle: (on?: boolean) => void };
+        slPaint?: PaintApi;
     }
 }
 

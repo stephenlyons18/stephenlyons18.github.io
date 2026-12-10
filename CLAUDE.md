@@ -142,6 +142,8 @@ pnpm preview        # serve dist/
   (tilt, draggable art), `accessibility-menu`, `headings` (style/colour switching, both styles fit and pass axe),
   `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
   `resilience` (storage blocked: no errors, nav, menus, terminal and paint still work),
+  `canvas` (open from the menu, paint, kept per spot across reloads, spot/wear/variant, theme, PNG export, Clear,
+  axe, Escape returns focus, touch),
   `budget` (bytes per page by kind vs `e2e/budget.json`, plus LCP/CLS/blocking time on a throttled phone) and
   `perf` (scroll frame timing, composited layers at rest).
   - The last two run after the functional tests, in the `budget-*` and then `perf-*` projects, so they measure
@@ -163,6 +165,12 @@ pnpm preview        # serve dist/
     when the page has kept paint. Never under reduced motion. Its rAF loop runs only while a can is held, a drip
     runs or paint fades, then stops. Paint logic (caps, surface, drips) is pure and unit-tested in
     `src/lib/paint/`; options in `src/data/paint.ts`; the kit and menu are static in `PaintKit.astro`.
+  - paint.js loads `canvas.js` + `canvas.css` (canvas mode, R93) the first time the menu's **Open canvas** is
+    used. The canvas is a modal `<dialog>`; paint.ts paints its board through `window.slPaint.board()`
+    (types in `src/scripts/paintApi.ts`, type-only, so `site.js` gains no bytes), keeping each spot's paint in
+    localStorage (`sl-canvas-art:<spot>`, gzipped by `src/lib/paint/pack.ts`). The paint menu moves into the
+    dialog while it's open. Canvas styles live in `src/styles/canvas.css`, not `global.css`, so pages don't
+    carry them. Spots are drawn by `src/lib/canvas/` (below).
   - It loads `fx.js` (Motion's `motion/mini` + `spring`: card tilt, draggable art, touch focus) on idle,
     only on pages with something to animate and never under reduced motion. Animation code goes in `fx.ts`
     or CSS, compositor-only (transform/opacity), and stops under `data-reduce-motion`.

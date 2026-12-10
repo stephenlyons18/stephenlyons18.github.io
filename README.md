@@ -18,6 +18,9 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
   can still. Paint fades by default, or keep it for the visit. In paint mode the
   cursor is a hollow ring the size of the spray (**Shift + scroll** resizes it); on touch, one finger sprays and two
   scroll. Off under reduced motion
+- **Canvas**: from the paint menu, open a full-screen canvas and paint a pixel-art graffiti spot (a brick wall,
+  cracked concrete, a freight boxcar, a subway car, a storm channel or a roll-down gate) in the theme's colours.
+  The art is kept per spot until you clear it, and **Export PNG** saves it as a crisp image
 - A pixel-block scroll progress strip, and on touch screens a grip on the right edge to drag through long pages
 - SEO and AI-search ready, all generated from the typed data:
   - canonical URLs, Open Graph/Twitter cards, and an OG image drawn from the ANSI art;
@@ -55,6 +58,11 @@ The sliders button beside it opens the menu: colour (the theme's palette, a colo
 thin paint), keep paint, and clear. Drips taper as they run and pick up wet paint on the way.
 **Shift + scroll** or **[ ]** change the width. A pen's pressure sets the flow. On touch, one finger
 sprays and two fingers scroll; with paint off, nothing you do paints.
+
+**Open canvas** (in the menu) paints a graffiti spot instead of the page: pick the spot, its wear (fresh / worn /
+wrecked) and a new variant from **Spot**; the paint menu works the same inside it; paint is kept per spot (in
+localStorage, gzipped) until you clear it; **Export PNG** downloads the spot and your paint at 4 px per dither dot.
+**Esc** or ✕ closes it. The spot re-colours when you change the colour theme.
 
 ## Develop
 

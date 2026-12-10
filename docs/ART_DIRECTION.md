@@ -277,7 +277,8 @@ the visitor puts it there.
 - **Exceptions (user OK, 2026-10-30):** paint may sit over body copy and controls (the visitor painted it; it fades
   by default and Clear wipes it). Its rAF loop is allowed only while a can is held, a drip runs or paint fades, and
   it stops by itself. Under reduced motion there is no paint at all: no kit, no cursor, no engine.
-- **Cost:** `paint.js` (~9 KB gzipped) loads on first use, not with the page. Paint is canvas chunks of 64 cell rows
+- **Cost:** `paint.js` (~12 KB gzipped) loads on first use, not with the page; the canvas (`canvas.js` + `.css`,
+  ~9 KB gzipped) only when it's opened. Paint is canvas chunks of 64 cell rows
   that exist only where there is paint, written as dirty rectangles; the page never widens.
 
 ## Canvas (R92–R94, user direction 2026-12-10)
@@ -306,6 +307,17 @@ keeps it, and exports it as an image. Opened from the paint menu, never from the
   Pink (`--accent`) is never used in a spot.
 - **Tooth:** each cell records how much spray sticks: mortar ~0.6, cracks 0.15, gate grooves 0.55, water 0.
   Light coats let the texture show through; more passes cover it. Physics in R94.
+
+**Canvas mode (R93):**
+- **Paint menu → Open canvas** opens a full-screen dialog: a bar (spot, **Paint**, **Export PNG**, ✕) over the
+  spot. Paint goes on with the page's engine: same caps, colours, drips and menu. In the canvas the menu hides
+  "Paint on the page" and "Open canvas".
+- **Kept by default** (the page's paint fades by default): each spot keeps its own paint in localStorage, so a
+  visitor can come back to a piece. Keep paint off makes it fade, as on the page. Clear wipes the spot's paint.
+- **Spot menu:** a live thumbnail of each spot, its description, wear, and **New variant**.
+- **Export:** the spot and the paint, nearest-neighbour at 4 px per dither dot (1920 × 1080 screen → a
+  2560 × 1352 PNG), named `graffiti-<spot>-<date>.png`. No watermark: the art is the visitor's.
+- Under reduced motion there's no paint, so no canvas (it closes if motion is turned off while open).
 
 Sources (research, 2026-12-10): [Graffiti in New York City](https://en.wikipedia.org/wiki/Graffiti_in_New_York_City),
 [Clean Trains (99% Invisible)](https://99percentinvisible.org/episode/clean-trains/),

@@ -13,7 +13,7 @@
             "css": 58,
             "font": 30,
             "img": 10,
-            "html": 68,
+            "html": 67,
             "data": 84
         },
         "/projects/": {
@@ -21,7 +21,7 @@
             "css": 58,
             "font": 30,
             "img": 100,
-            "html": 76,
+            "html": 75,
             "data": 84
         },
         "/contact/": {
@@ -29,7 +29,7 @@
             "css": 58,
             "font": 30,
             "img": 10,
-            "html": 55,
+            "html": 53,
             "data": 84
         },
         "/404.html": {

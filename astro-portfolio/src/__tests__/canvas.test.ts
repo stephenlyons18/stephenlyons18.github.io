@@ -67,9 +67,12 @@ describe('canvas data', () => {
                     surface: 'gate',
                     wear: 'wrecked',
                     seeds: { gate: 42, brick: -1, nope: 3, subway: 1.5 },
+                    keep: false,
                 }),
             ),
-        ).toEqual({ surface: 'gate', wear: 'wrecked', seeds: { gate: 42 } });
+        ).toEqual({ surface: 'gate', wear: 'wrecked', seeds: { gate: 42 }, keep: false });
+        expect(CANVAS_DEFAULTS.keep).toBe(true);
+        expect(readCanvasSettings('{"keep":"yes"}').keep).toBe(true);
         expect(readCanvasSettings('{"surface":"moon","wear":9}')).toEqual(CANVAS_DEFAULTS);
     });
 });
