@@ -96,7 +96,7 @@ that builds or tests.
 
 ## Toolchain
 
-Node ≥ 22.12 (CI uses 22; newer works locally), **pnpm** (version pinned by `packageManager`; use `corepack
+Node ≥ 22.23.4, which Astro 7 requires (CI uses the latest 22; newer works locally), **pnpm** (version pinned by `packageManager`; use `corepack
 enable` or a matching global pnpm), `gh` with `repo`, `workflow` and `project` scopes. Never use npm or yarn
 here, and never commit a `package-lock.json`. Install scripts are allow-listed in `pnpm-workspace.yaml`
 (`onlyBuiltDependencies`, with `strictDepBuilds` failing the install on an unlisted one), which also holds security
