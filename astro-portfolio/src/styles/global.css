@@ -1798,8 +1798,16 @@ html:has(dialog.lightbox[open]) {
     flex-wrap: wrap;
     gap: 0.4rem;
 }
+/* Each chip is a button (R87) in its own <li>; the <li> only holds it. */
 .skill-list li {
+    display: flex;
+}
+.skill-list button {
+    font: inherit;
     font-size: 0.8rem;
+    letter-spacing: inherit;
+    text-align: inherit;
+    margin: 0;
     padding: 0.3rem 0.7rem;
     background: var(--bg-elevated);
     border: 1px solid var(--border);
@@ -1812,24 +1820,24 @@ html:has(dialog.lightbox[open]) {
         color 0.2s var(--ease);
 }
 /* --cat is the skill's category colour, set inline per chip. */
-.skill-list li:hover,
-.skill-list li:focus-visible,
-.skill-list li.is-active {
+.skill-list button:hover,
+.skill-list button:focus-visible,
+.skill-list button.is-active {
     border-color: var(--cat, var(--ui));
     color: var(--cat, var(--ui));
     background: color-mix(in srgb, var(--cat, var(--ui)) 12%, transparent);
     box-shadow: 0 0 10px color-mix(in srgb, var(--cat, var(--ui)) 45%, transparent);
     outline: none;
 }
-.skill-list li.is-related {
+.skill-list button.is-related {
     border-color: color-mix(in srgb, var(--cat) 60%, transparent);
     color: var(--cat);
 }
-.skill-list li.is-dimmed {
+.skill-list button.is-dimmed {
     opacity: 0.28;
 }
 @media (max-width: 768px) {
-    .skill-list li {
+    .skill-list button {
         padding: 0.55rem 0.8rem; /* ≥44px-ish tap rows with the wrap gap */
     }
 }

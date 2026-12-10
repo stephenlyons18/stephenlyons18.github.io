@@ -191,7 +191,9 @@ pnpm preview        # serve dist/
   `terminal.ts` exposes `window.openTerminal` and `window.runInElement` (the hero terminal reuses the same
   command engine). New commands go in `terminal.ts` only.
 - **React islands** only where interaction warrants it: `SkillGraph.tsx` (about, `client:visible`) is the
-  only one. The project lightbox is a native `<dialog>` (`Lightbox.astro`). Everything else is static HTML. Reach for vanilla TS or
+  only one. Its model, camera, simulation and canvas drawing are pure modules in `src/lib/skillGraph/` (unit-tested,
+  including a settled layout with 0 label overlaps); `ListView.tsx` and `SkillCard.tsx` sit beside it. Effects call
+  ref-reading functions through `useEffectEvent`, not suppressed dependency lists. The project lightbox is a native `<dialog>` (`Lightbox.astro`). Everything else is static HTML. Reach for vanilla TS or
   CSS before adding an island, and never hydrate on every page.
 - **Content is typed data**, one source per concept: `src/data/projects.ts`, `src/data/skills.ts` (weight 1–10
   → node radius; `connections` must be **bidirectional**, which tests enforce), and job history. Pages, the
