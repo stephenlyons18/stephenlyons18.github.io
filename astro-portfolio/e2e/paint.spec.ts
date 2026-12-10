@@ -29,7 +29,15 @@ async function ready(page: Page, path = '/') {
 async function drag(page: Page, from: [number, number], to: [number, number], steps = 20) {
     await page.mouse.move(...from);
     await page.mouse.down();
-    await page.mouse.move(...to, { steps });
+    // A frame per step, like a hand: spray is laid down by time, so a drag that fits in one
+    // frame (a fast, idle runner) would leave a thin speckle instead of a stroke.
+    for (let i = 1; i <= steps; i++) {
+        await page.mouse.move(
+            from[0] + ((to[0] - from[0]) * i) / steps,
+            from[1] + ((to[1] - from[1]) * i) / steps,
+        );
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    }
     await page.mouse.up();
 }
 
@@ -46,6 +54,9 @@ test.describe('mouse', () => {
         expect(await page.evaluate(() => getComputedStyle(document.body).cursor)).toBe('auto');
         await drag(page, [200, 500], [600, 520]);
         expect(await painted(page)).toBe(0);
+        // That drag can end as a click in the hero terminal, which focuses its prompt (P would
+        // type there, as it should).
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
         await page.keyboard.press('p');
         await expect(page.locator('.paint-fab--can')).toHaveAttribute('aria-pressed', 'true');
@@ -90,6 +101,25 @@ test.describe('mouse', () => {
         expect(page.url()).toBe(url);
         // The header stays usable while painting.
         await expect(page.locator('.nav-links a').first()).toBeVisible();
+    });
+
+    test('a dab that starts and ends between two frames still leaves paint', async ({ page }) => {
+        await ready(page, '/contact/');
+        // Hold every frame back, so down, move and up all land before the loop runs once.
+        await page.evaluate(() => {
+            const held: FrameRequestCallback[] = [];
+            const orig = window.requestAnimationFrame.bind(window);
+            window.requestAnimationFrame = (cb) => (held.push(cb), held.length);
+            (window as unknown as { release: () => void }).release = () => {
+                window.requestAnimationFrame = orig;
+                for (const cb of held.splice(0)) orig(cb);
+            };
+        });
+        await page.mouse.move(300, 500);
+        await page.mouse.down();
+        await page.mouse.up();
+        await page.evaluate(() => (window as unknown as { release: () => void }).release());
+        await expect.poll(() => painted(page)).toBeGreaterThan(0);
     });
 
     test('paint fades by default and the loop stops after', async ({ page }) => {
