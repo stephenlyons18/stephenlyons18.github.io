@@ -4,15 +4,61 @@
  * the tests never disagree.
  */
 
-export type CapId = 'soft' | 'fat' | 'skinny' | 'splatter' | 'block';
-export const CAPS: { id: CapId; label: string; desc: string }[] = [
-    { id: 'soft', label: 'Soft', desc: 'a round spray with a dithered edge' },
-    { id: 'fat', label: 'Fat', desc: 'a wide, even fill with a short fade' },
-    { id: 'skinny', label: 'Skinny', desc: 'a tight line for outlines and tags' },
-    { id: 'splatter', label: 'Splatter', desc: 'flicks and speckles' },
-    { id: 'block', label: 'Block', desc: 'a square pixel pen with solid █ cells' },
+/**
+ * Caps (R76): the common graffiti cap styles, from a fine needle to a jumbo fat cap. `cm` is the
+ * real line width range the cap sprays, from close to far; on the
+ * page one centimetre is one cell of radius (a 1 cm line is two cells, ~12px, wide). Block is the
+ * site's own square pixel pen, sized in cells.
+ */
+export type CapId =
+    'needle' | 'skinny' | 'soft' | 'fat' | 'jumbo' | 'chisel' | 'splatter' | 'block';
+export interface CapInfo {
+    id: CapId;
+    label: string;
+    desc: string;
+    /** Line width range, close to far (cm; Block: cells a side). */
+    cm: readonly [number, number];
+}
+export const CAPS: CapInfo[] = [
+    {
+        id: 'needle',
+        label: 'Needle',
+        desc: 'needle cap: the finest hard line, for details',
+        cm: [0.4, 1.5],
+    },
+    {
+        id: 'skinny',
+        label: 'Skinny',
+        desc: 'skinny cap: a crisp line for outlines and tags',
+        cm: [1, 4],
+    },
+    {
+        id: 'soft',
+        label: 'Soft',
+        desc: 'soft cap: round, with a soft dithered edge',
+        cm: [3, 10],
+    },
+    {
+        id: 'fat',
+        label: 'Fat',
+        desc: 'fat cap: an even, clean fill with a short edge',
+        cm: [2, 6],
+    },
+    {
+        id: 'jumbo',
+        label: 'Jumbo',
+        desc: 'jumbo fat cap: huge output and misty overspray for big fills',
+        cm: [5, 24],
+    },
+    {
+        id: 'chisel',
+        label: 'Chisel',
+        desc: 'chisel cap: a flat slot, thick or thin with the stroke',
+        cm: [1.5, 8],
+    },
+    { id: 'splatter', label: 'Splatter', desc: 'a spitting cap: flicks and speckles', cm: [2, 12] },
+    { id: 'block', label: 'Block', desc: 'a square pixel pen with solid █ cells', cm: [1, 8] },
 ];
-
 /**
  * Drips: how much wet paint a cell holds before it sags into a run (in coats; one coat is a solid
  * █ cell). Lower means runnier.
@@ -24,8 +70,28 @@ export const DRIPS: { id: DripsId; label: string; threshold: number }[] = [
     { id: 'lots', label: 'Lots', threshold: 1.3 },
 ];
 
-/** Spray radius in paint cells (a cell is ~6px: two 3px dither dots). */
-export const SIZE = { min: 1, max: 24, default: 3 } as const;
+/**
+ * Width (R76): a step within the cap's own range, like how far the can is from the wall. Farther is
+ * wider, lighter and mistier; closer is tighter and heavier (and drips sooner).
+ */
+export const SIZE = { min: 1, max: 10, default: 2 } as const;
+
+/** How far along the width range a step is: 0 (closest) .. 1 (farthest). */
+export const farOf = (step: number) => (step - SIZE.min) / (SIZE.max - SIZE.min);
+
+/** The spray radius in cells for a cap at a width step (geometric across the cap's range). */
+export function capRadius(id: CapId, step: number): number {
+    const [lo, hi] = CAPS.find((c) => c.id === id)!.cm;
+    const r = lo * Math.pow(hi / lo, farOf(step));
+    return id === 'block' ? Math.round(r) : r;
+}
+
+/** What the width readout says: the line the cap makes at this step. */
+export function widthLabel(id: CapId, step: number): string {
+    const r = capRadius(id, step);
+    if (id === 'block') return `${r} × ${r} cells`;
+    return `${r < 2 ? r.toFixed(1) : Math.round(r)} cm line`;
+}
 
 /**
  * Theme colours: live CSS tokens, so they follow the colour theme the visitor picked (the first is
