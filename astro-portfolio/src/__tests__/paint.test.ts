@@ -1,20 +1,48 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { CAPS, DRIPS, PAINT_DEFAULTS, PAINT_TOKENS, SIZE, readSettings } from '../data/paint';
 import {
+    CAPS,
+    DRIPS,
+    FLOWS,
+    PAINT_DEFAULTS,
+    PAINT_TOKENS,
+    SIZE,
+    capRadius,
+    farOf,
+    readSettings,
+    widthLabel,
+} from '../data/paint';
+import {
+    BL,
+    BR,
     CAP_PROFILES,
+    TL,
+    TR,
     LEVEL_MASK,
+    FLOW_REF_R,
+    capDist,
     capExtent,
+    capFlow,
     capIconCells,
     cellsToSvg,
+    dotCount,
     cssToHex,
     hexToPixel,
     levelOf,
     normalizeHex,
     stamp,
 } from '../lib/paint/spray';
-import { CHUNK_ROWS, FADE, HOLD, Surface, fadeAt } from '../lib/paint/surface';
-import { Drips, PIN, beadShape, roughness, terminal } from '../lib/paint/drips';
+import { CELL_BYTES, CHUNK_ROWS, FADE, HOLD, Surface, fadeAt } from '../lib/paint/surface';
+import {
+    Drips,
+    FAT_VOL,
+    PIN,
+    THIN_VOL,
+    beadShape,
+    roughness,
+    stemShape,
+    terminal,
+} from '../lib/paint/drips';
 import { rng } from '../lib/ansi/grid';
 
 const css = readFileSync(new URL('../styles/global.css', import.meta.url), 'utf8');
@@ -54,6 +82,108 @@ describe('paint data', () => {
         expect(readSettings(JSON.stringify({ color: 'red', size: -3 })).size).toBe(SIZE.min);
         expect(readSettings(JSON.stringify({ color: 'red' })).color).toBe(PAINT_DEFAULTS.color);
         expect(readSettings(JSON.stringify({ color: '--accent' })).color).toBe('--accent');
+    });
+});
+
+describe('caps and widths (R76)', () => {
+    test('the well-known caps are all there, with real width ranges', () => {
+        expect(CAPS.map((c) => c.label)).toEqual([
+            'Needle',
+            'Skinny',
+            'Soft',
+            'Fat',
+            'Jumbo',
+            'Chisel',
+            'Splatter',
+            'Block',
+        ]);
+        for (const c of CAPS) expect(c.cm[0]).toBeLessThan(c.cm[1]);
+        const cm = Object.fromEntries(CAPS.map((c) => [c.id, c.cm]));
+        // Thin to fat, as the cap charts have them.
+        expect(cm.needle![1]).toBeLessThanOrEqual(cm.skinny![1]);
+        expect(cm.skinny![1]).toBeLessThan(cm.fat![1]);
+        expect(cm.fat![1]).toBeLessThan(cm.jumbo![1]);
+        expect(cm.jumbo![1]).toBe(
+            Math.max(...CAPS.filter((c) => c.id !== 'block').map((c) => c.cm[1])),
+        );
+    });
+
+    test('width steps run through each cap’s range, end to end, always growing', () => {
+        for (const c of CAPS) {
+            expect(capRadius(c.id, SIZE.min)).toBeCloseTo(c.cm[0]);
+            expect(capRadius(c.id, SIZE.max)).toBeCloseTo(c.cm[1]);
+            for (let s = SIZE.min + 1; s <= SIZE.max; s++)
+                expect(capRadius(c.id, s)).toBeGreaterThanOrEqual(capRadius(c.id, s - 1));
+        }
+        expect(Number.isInteger(capRadius('block', 4))).toBe(true);
+        expect(widthLabel('needle', 1)).toBe('0.4 cm line');
+        expect(widthLabel('jumbo', SIZE.max)).toBe('24 cm line');
+        expect(widthLabel('block', 1)).toBe('1 × 1 cells');
+        expect([farOf(SIZE.min), farOf(SIZE.max)]).toEqual([0, 1]);
+    });
+
+    test('thin caps lay more paint per cell, wide (far) ones less; wet load less so', () => {
+        const needle = capFlow(capRadius('needle', 1));
+        const soft = capFlow(FLOW_REF_R);
+        const jumbo = capFlow(capRadius('jumbo', SIZE.max));
+        expect(soft).toEqual({ cover: 1, wet: 1 });
+        expect(needle.cover).toBeGreaterThan(soft.cover);
+        expect(needle.wet).toBeLessThan(needle.cover);
+        expect(jumbo.cover).toBeLessThan(soft.cover);
+        expect(jumbo.cover).toBeGreaterThan(0);
+        for (const c of CAPS)
+            expect(capFlow(capRadius(c.id, 1)).cover).toBeGreaterThanOrEqual(
+                capFlow(capRadius(c.id, SIZE.max)).cover,
+            );
+    });
+
+    test('old saved settings carry over: caps keep their ids, sizes clamp to the new steps', () => {
+        expect(readSettings(JSON.stringify({ cap: 'fat', size: 24 }))).toMatchObject({
+            cap: 'fat',
+            size: SIZE.max,
+        });
+        expect(readSettings(JSON.stringify({ cap: 'skinny' })).cap).toBe('skinny');
+    });
+
+    test('the chisel cap is a flat slot: thin along /, thick along \\', () => {
+        const cap = CAP_PROFILES.chisel;
+        // Along the nib (/) the spray reaches its full radius; across it, under a quarter.
+        expect(capDist(cap, 4, -4, 6)).toBeLessThan(1);
+        expect(capDist(cap, 1.5, 1.5, 6)).toBeGreaterThan(1);
+        const span = (dir: 1 | -1) => {
+            let n = 0;
+            stamp(cap, 6, rng(2), (dx, dy) => dx === dir * dy && n++);
+            return n;
+        };
+        expect(span(-1)).toBeGreaterThan(3 * span(1));
+    });
+
+    test('the needle stays on its line; the jumbo mists far past its core', () => {
+        const reach = (id: keyof typeof CAP_PROFILES, size: number) => {
+            let max = 0;
+            stamp(
+                CAP_PROFILES[id],
+                size,
+                rng(5),
+                (dx, dy) => (max = Math.max(max, Math.hypot(dx, dy))),
+            );
+            return max / size;
+        };
+        expect(reach('needle', 1)).toBeLessThanOrEqual(1);
+        expect(reach('jumbo', 10)).toBeGreaterThan(1.3);
+        // Held far, a round cap mists past its reach; the block pen never does.
+        let far = 0;
+        stamp(
+            CAP_PROFILES.soft,
+            4,
+            rng(1),
+            (dx, dy) => (far = Math.max(far, Math.hypot(dx, dy))),
+            1,
+        );
+        expect(far / 4).toBeGreaterThan(CAP_PROFILES.soft.reach);
+        let block = 0;
+        stamp(CAP_PROFILES.block, 3, rng(1), () => block++, 1);
+        expect(block).toBe(25);
     });
 });
 
@@ -204,10 +334,108 @@ describe('surface', () => {
     });
 });
 
+/** Every reported cell with both layers: [x, y, top mask, top colour, under mask, under colour]. */
+const layers = (s: Surface, now: number) => {
+    const out = new Map<string, number[]>();
+    s.update(now, (c, x, y, m, col, u, ucol) =>
+        out.set(`${x},${c.index * CHUNK_ROWS + y}`, [m, m ? col : 0, u, u ? ucol : 0]),
+    );
+    return out;
+};
+
+describe('layers (R75): paint over paint always shows on top', () => {
+    const kept = () => {
+        const s = new Surface(8, 8);
+        s.fading = false;
+        return { s, red: s.colorIndex('#ff0000'), blue: s.colorIndex('#0000ff') };
+    };
+
+    test('a light coat of a new colour over thick kept paint shows at once, the old through the gaps', () => {
+        const { s, red, blue } = kept();
+        s.deposit(2, 2, 1.5, 0, red, 0); // as thick as paint gets
+        layers(s, 0);
+        s.deposit(2, 2, 0.2, 0, blue, 1); // one frame of a light pass
+        expect(layers(s, 1).get('2,2')).toEqual([LEVEL_MASK[1], blue, 15 & ~LEVEL_MASK[1], red]);
+    });
+
+    test('the new colour builds to solid and then hides the old for good', () => {
+        const { s, red, blue } = kept();
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        for (let t = 1; t <= 6; t++) s.deposit(2, 2, 0.2, 0, blue, t);
+        expect(layers(s, 6).get('2,2')).toEqual([15, blue, 0, 0]);
+        // More of the old colour over it is a new top coat again: blue is now underneath.
+        s.deposit(2, 2, 0.2, 0, red, 7);
+        expect(layers(s, 7).get('2,2')).toEqual([LEVEL_MASK[1], red, 15 & ~LEVEL_MASK[1], blue]);
+    });
+
+    test('two half coats light all four dots, two colours side by side', () => {
+        const { s, red, blue } = kept();
+        s.deposit(1, 1, 0.5, 0, red, 0);
+        s.deposit(1, 1, 0.5, 0, blue, 1);
+        const [m, , u] = layers(s, 1).get('1,1')!;
+        expect(m! | u!).toBe(15);
+        expect(m! & u!).toBe(0);
+    });
+
+    test('a third colour keeps whichever of the two shows more underneath', () => {
+        const { s, red, blue } = kept();
+        const green = s.colorIndex('#00ff00');
+        s.deposit(0, 0, 1, 0, red, 0);
+        s.deposit(0, 0, 0.2, 0, blue, 1); // a speckle of blue over solid red
+        s.deposit(0, 0, 0.2, 0, green, 2);
+        expect(layers(s, 2).get('0,0')![3]).toBe(red);
+    });
+
+    test('drip stems and beads go over other paint in the drip colour', () => {
+        const { s, red, blue } = kept();
+        s.deposit(3, 3, 1.5, 0, red, 0);
+        s.deposit(4, 4, 1.5, 0, red, 0);
+        s.stem(3, 3, blue, 1);
+        s.bead(4, 4, BL, true, blue, 1);
+        const out = layers(s, 1);
+        expect(out.get('3,3')).toEqual([15, blue, 0, 0]);
+        const [m, col, u, ucol] = out.get('4,4')!;
+        expect([m, col, ucol]).toEqual([BL, blue, red]);
+        expect(u! & BL).toBe(0);
+    });
+
+    test('unkept layers fade out together', () => {
+        const s = new Surface(4, 4);
+        s.deposit(0, 0, 1, 0, s.colorIndex('#ff0000'), 0);
+        s.deposit(0, 0, 0.2, 0, s.colorIndex('#0000ff'), 0.5);
+        layers(s, 0.5);
+        expect(layers(s, 0.5 + HOLD + FADE + 0.1).get('0,0')).toEqual([0, 0, 0, 0]);
+        expect(s.chunks.size).toBe(0);
+    });
+
+    test('both layers survive a save and load', () => {
+        const { s, red, blue } = kept();
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        s.deposit(2, 2, 0.45, 0, blue, 1);
+        s.deposit(5, 5, 0.3, 0, blue, 1);
+        const { palette, data } = s.serialize(1);
+        expect(data.length).toBe(2 * CELL_BYTES);
+        const b = new Surface(8, 8);
+        b.fading = false;
+        b.load(palette, data, 0);
+        const keyed = (m: Map<string, number[]>, sf: Surface) =>
+            [...m].map(([k, [mm, c, u, uc]]) => [k, mm, sf.palette[c!], u, sf.palette[uc!]]);
+        expect(keyed(layers(b, 0), b).sort()).toEqual(keyed(layers(s, 1), s).sort());
+    });
+});
+
 /** Hold the can still over one cell for `secs`, as paint.ts does each frame. */
-function hold(secs: number, threshold = 2.4, size = 3) {
+function hold(
+    secs: number,
+    threshold = 2.4,
+    size = 3,
+    viscosity = { speed: 1, stem: 1 },
+    keep = false,
+) {
     const s = new Surface(40, 400);
+    s.fading = !keep;
     const drips = new Drips(s);
+    drips.viscosity = viscosity;
     const col = s.colorIndex('#ff00ff');
     const r = rng(3);
     const cap = CAP_PROFILES.soft;
@@ -240,8 +468,10 @@ function hold(secs: number, threshold = 2.4, size = 3) {
 
 describe('drips', () => {
     test('a quick pass never drips; holding still does', () => {
-        expect(hold(0.15).lowest).toBeLessThan(24);
-        expect(hold(1.5).lowest).toBeGreaterThan(26);
+        // A quick pass paints no lower than the spray itself reaches.
+        const reach = 20 + capExtent(CAP_PROFILES.soft, 3);
+        expect(hold(0.15).lowest).toBeLessThanOrEqual(reach);
+        expect(hold(1.5).lowest).toBeGreaterThan(reach + 2);
     });
 
     test('a longer hold runs further, and lots runs further than some', () => {
@@ -284,6 +514,88 @@ describe('drips', () => {
     });
 });
 
+describe('drips v2 (R77)', () => {
+    test('stems taper with the paint a run carries: fat, one cell, a one-dot thread', () => {
+        const fat = stemShape(FAT_VOL, 1);
+        const full = stemShape(THIN_VOL, 1);
+        const thread = stemShape(THIN_VOL - 0.1, -1);
+        expect(fat.cells).toEqual([
+            [0, 15],
+            [1, TL | BL],
+        ]);
+        expect(full.cells).toEqual([[0, 15]]);
+        expect(thread.cells).toHaveLength(1);
+        expect(dotCount(thread.cells[0]![1])).toBe(2);
+        // A thinner stem costs less per row, so tails run on.
+        expect(thread.cost).toBeLessThan(full.cost);
+        expect(full.cost).toBeLessThan(fat.cost);
+    });
+
+    test('a long hold leaves a run that is solid near the top and a thread at its tail', () => {
+        const { runs, lowest } = hold(2.5, 2.4, 3, undefined, true);
+        const s = runs.surface;
+        const masks = new Map<string, number>();
+        s.update(9, (c, x, y, m) => masks.set(`${x},${c.index * CHUNK_ROWS + y}`, m));
+        let thread = 0;
+        let solid = 0;
+        for (const [k, m] of masks) {
+            const y = Number(k.split(',')[1]);
+            if (y < 30) continue; // below the blob: stem only
+            if (m === 15) solid++;
+            else if (dotCount(m) === 2 && (m === (TL | BL) || m === (TR | BR))) thread++;
+        }
+        expect(lowest).toBeGreaterThan(30);
+        expect(solid).toBeGreaterThan(0);
+        expect(thread).toBeGreaterThan(0);
+    });
+
+    test('a run through wet paint takes some along and runs further than on dry wall', () => {
+        const run = (wetBelow: boolean) => {
+            const s = new Surface(5, 200);
+            const d = new Drips(s);
+            const col = s.colorIndex('#ff00ff');
+            if (wetBelow) for (let y = 10; y < 40; y++) s.deposit(2, y, 0.2, 1.2, col, 0);
+            d.overflow(2, 5, 3, col);
+            // Paint time barely moves, so the wet paint below can't dry before the run gets there.
+            let t = 0;
+            for (let i = 0; i < 60 * 20 && d.step(1 / 60, (t += 1 / 60) * 0.001); i++);
+            let low = 0;
+            s.update(
+                t * 0.001,
+                (c, x, y, m) => m && (low = Math.max(low, c.index * CHUNK_ROWS + y)),
+            );
+            return { low, wetLeft: s.wetAt(2, 20, t * 0.001) };
+        };
+        const dry = run(false);
+        const wet = run(true);
+        expect(wet.low).toBeGreaterThan(dry.low + 5);
+        // It took paint with it: the cells it ran through are drier than the 1.2 put there.
+        expect(wet.wetLeft).toBeLessThan(1.2);
+    });
+
+    test('wet paint can be read and taken, and dries on its own clock', () => {
+        const s = new Surface(3, 3);
+        s.deposit(1, 1, 0, 2, 1, 0);
+        expect(s.wetAt(1, 1, 0)).toBeCloseTo(2);
+        expect(s.takeWet(1, 1, 0, 0.25)).toBeCloseTo(0.5);
+        expect(s.wetAt(1, 1, 0)).toBeCloseTo(1.5);
+        expect(s.wetAt(1, 1, 5)).toBeLessThan(0.1);
+        expect(s.wetAt(0, 0, 0)).toBe(0);
+        expect(s.takeWet(-1, 0, 0, 1)).toBe(0);
+    });
+
+    test('flow: thin paint runs further than normal, normal further than thick', () => {
+        const by = Object.fromEntries(FLOWS.map((f) => [f.id, f]));
+        const thick = hold(1.5, 2.4, 3, by.thick).lowest;
+        const normal = hold(1.5, 2.4, 3, by.normal).lowest;
+        const thin = hold(1.5, 2.4, 3, by.thin).lowest;
+        expect(thin).toBeGreaterThan(normal);
+        expect(normal).toBeGreaterThan(thick);
+        expect(readSettings(JSON.stringify({ flow: 'thin' })).flow).toBe('thin');
+        expect(readSettings(JSON.stringify({ flow: 'goo' })).flow).toBe(PAINT_DEFAULTS.flow);
+    });
+});
+
 describe('cap icon svg', () => {
     test('runs with relative moves draw exactly the lit dots', () => {
         // ▒ at (0,0) lights dots (0,0) and (1,1); █ at (1,0) lights a 2×2 block.
@@ -295,14 +607,16 @@ describe('cap icon svg', () => {
             2,
         );
         const d = /d="([^"]+)"/.exec(svg)![1]!;
-        // Replay the path: every run is "m dx dy h w v1 h-w z".
+        // Replay the path: "M0 .5", then every run is "m dx dy h w", a 1-unit stroke.
         const lit = new Set<string>();
         let x = 0;
         let y = 0;
-        for (const [, dx, dy, w] of d.matchAll(/[Mm](-?\d+) (-?\d+)h(\d+)v1h-\d+z/g)) {
+        expect(d.startsWith('M0 .5')).toBe(true);
+        for (const [, dx, dy, w] of d.matchAll(/m(-?\d+) (-?\d+)h(\d+)/g)) {
             x += Number(dx);
             y += Number(dy);
             for (let i = 0; i < Number(w); i++) lit.add(`${x + i},${y}`);
+            x += Number(w);
         }
         expect([...lit].sort()).toEqual(['0,0', '1,1', '2,0', '2,1', '3,0', '3,1'].sort());
     });

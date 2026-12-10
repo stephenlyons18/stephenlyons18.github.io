@@ -191,7 +191,7 @@ test.describe('mouse', () => {
         await page.mouse.wheel(0, -120);
         await page.mouse.wheel(0, -120);
         await page.keyboard.up('Shift');
-        await expect.poll(size).toBe(7);
+        await expect.poll(size).toBe(6); // the default width step 2, plus four
         expect(await page.evaluate(() => scrollY)).toBe(before);
         await expect(tip).toBeHidden();
         // Plain scrolling is untouched.
@@ -222,6 +222,41 @@ test.describe('mouse', () => {
         expect(await painted(page)).toBe(0);
     });
 
+    test('kept paint: a new colour sprayed over fresh paint covers it (R75)', async ({ page }) => {
+        await page.addInitScript(() =>
+            localStorage.setItem(
+                'sl-paint',
+                JSON.stringify({ color: '#ff0000', keep: true, drips: 'off', size: 4 }),
+            ),
+        );
+        await ready(page, '/contact/');
+        await drag(page, [300, 500], [600, 500]);
+        await drag(page, [600, 500], [300, 500]); // a solid red coat
+        await page.locator('.paint-fab--menu').click();
+        await page.locator('[data-paint-hex]').fill('#0000ff');
+        await page.keyboard.press('Escape');
+        await page.mouse.move(420, 420);
+        await drag(page, [300, 500], [600, 500]); // one pass of blue, same path
+        // Count dots by colour along the stroke's middle row of cells.
+        const counts = await page.evaluate(() => {
+            const out = { red: 0, blue: 0 };
+            for (const cv of document.querySelectorAll<HTMLCanvasElement>('.paint-layer canvas')) {
+                const r = cv.getBoundingClientRect();
+                const y = Math.round(((500 - r.top) / r.height) * cv.height);
+                if (y < 0 || y >= cv.height) continue;
+                const x0 = Math.round(((350 - r.left) / r.width) * cv.width);
+                const x1 = Math.round(((550 - r.left) / r.width) * cv.width);
+                const d = cv.getContext('2d')!.getImageData(x0, y - 2, x1 - x0, 4).data;
+                for (let i = 0; i < d.length; i += 4) {
+                    if (d[i]! > 200 && d[i + 2]! < 50) out.red++;
+                    if (d[i + 2]! > 200 && d[i]! < 50) out.blue++;
+                }
+            }
+            return out;
+        });
+        expect(counts.blue).toBeGreaterThan(counts.red * 2);
+    });
+
     test('menu: colours follow the theme until a custom one is picked', async ({ page }) => {
         await ready(page);
         const color = () =>
@@ -236,11 +271,19 @@ test.describe('mouse', () => {
         await expect(page.locator('input[name="paint-color"][value="custom"]')).toBeChecked();
         await hex.fill('nope');
         await expect(hex).toHaveAttribute('aria-invalid', 'true');
+        // Each cap reads its width as the line it makes (R76).
+        const width = page.locator('[data-paint-size-value]');
+        await page.locator('.paint-cap', { hasText: 'Jumbo' }).click();
+        await expect(width).toHaveText(/^\d+ cm line$/);
+        await page.locator('.paint-cap', { hasText: 'Needle' }).click();
+        await expect(width).toHaveText(/^0\.\d cm line$/);
         await page.locator('.paint-cap', { hasText: 'Block' }).click();
+        await expect(width).toHaveText(/^\d+ × \d+ cells$/);
         await page.locator('.paint-opt', { hasText: 'Lots' }).click();
+        await page.locator('.paint-opt', { hasText: 'Thin' }).click();
         expect(
             await page.evaluate(() => JSON.parse(localStorage.getItem('sl-paint')!)),
-        ).toMatchObject({ color: '#12ab34', cap: 'block', drips: 'lots' });
+        ).toMatchObject({ color: '#12ab34', cap: 'block', drips: 'lots', flow: 'thin' });
     });
 });
 

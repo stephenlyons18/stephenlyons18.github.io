@@ -3330,7 +3330,7 @@ html[data-reduce-motion] :is(.paint-kit, .paint-menu, .paint-layer, .paint-captu
     display: block;
     width: 100%;
     height: auto;
-    aspect-ratio: 120 / 28;
+    aspect-ratio: 120 / 64;
     margin-bottom: 0.75rem;
     image-rendering: pixelated;
     background: var(--bg-primary);
@@ -3431,7 +3431,7 @@ html[data-reduce-motion] :is(.paint-kit, .paint-menu, .paint-layer, .paint-captu
 }
 .paint-caps {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(3.1rem, 1fr));
+    grid-template-columns: repeat(4, 1fr);
     gap: 0.35rem;
 }
 .paint-cap {
@@ -3440,12 +3440,18 @@ html[data-reduce-motion] :is(.paint-kit, .paint-menu, .paint-layer, .paint-captu
     gap: 0.2rem;
     min-height: 60px;
     padding: 0.3rem 0.1rem;
-    font-size: 0.65rem;
+    font-size: 0.62rem;
+    line-height: 1.1;
+    text-align: center;
 }
-.paint-cap__icon {
-    width: 26px;
-    height: 26px;
+/* A short stroke sprayed with the cap (17 × 11 cells), one CSS px per dither dot. */
+.paint-cap svg {
+    width: 34px;
+    height: 22px;
     color: var(--paint-color);
+}
+.paint-cap svg path {
+    stroke: currentColor;
 }
 .paint-seg {
     display: grid;
