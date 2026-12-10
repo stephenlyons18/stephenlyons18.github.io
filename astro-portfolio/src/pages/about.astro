@@ -4,6 +4,7 @@ import AnsiTitle from '../components/AnsiTitle.astro';
 import AnsiDivider from '../components/AnsiDivider.astro';
 import SkillGraph from '../components/react/SkillGraph';
 import { jobs } from '../data/experience';
+import { SITE } from '../data/site';
 ---
 
 <BaseLayout
@@ -44,7 +45,8 @@ import { jobs } from '../data/experience';
                             <strong>Company:</strong> Yamaha Motor Corporation
                         </p>
                         <p>
-                            <strong>Email:</strong> stephen.lyons18@gmail.com
+                            <strong>Email:</strong>{' '}
+                            <a href={`mailto:${SITE.email}`}>{SITE.email}</a>
                         </p>
                         <p>
                             <strong>Web:</strong>

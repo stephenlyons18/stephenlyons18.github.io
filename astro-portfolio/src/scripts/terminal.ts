@@ -5,7 +5,7 @@
 import projects from '../data/projects';
 import { jobs } from '../data/experience';
 import { CATEGORY_META, skills, type SkillCategory } from '../data/skills';
-import { ROUTES } from '../data/site';
+import { EMAIL, ROUTES } from '../data/site';
 import {
     DEFAULT_THEME,
     DEFAULT_TITLE_STYLE,
@@ -572,7 +572,7 @@ function cmdContact(_args: string[], outputEl: HTMLElement, onDone?: () => void)
         '',
         '  ┌─ Contact Info',
         '  │',
-        '  │  Email    stephen.lyons18@gmail.com',
+        `  │  Email    ${EMAIL}`,
         '  │  Website  stephenlyons.dev',
         '  │  Location Southern California',
         '  │',

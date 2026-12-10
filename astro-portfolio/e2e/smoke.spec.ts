@@ -67,3 +67,18 @@ for (const path of PAGES) {
         expect(result).toEqual({ ran: false, blocked: 'script-src-elem' });
     });
 }
+
+// R68: every way to write in goes to the site's own address.
+test('contact links and the form go to the site address', async ({ page }) => {
+    await page.goto('/contact/');
+    const hrefs = await page.$$eval('a[href^="mailto:"]', (as) =>
+        as.map((a) => a.getAttribute('href')),
+    );
+    expect(hrefs.length).toBeGreaterThan(0);
+    for (const h of hrefs) expect(h).toBe('mailto:hello@stephenlyons.dev');
+    await expect(page.locator('#contact-form')).toHaveAttribute(
+        'data-to',
+        'hello@stephenlyons.dev',
+    );
+    expect(await page.content()).not.toContain('gmail');
+});
