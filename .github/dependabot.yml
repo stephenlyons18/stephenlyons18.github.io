@@ -1,0 +1,24 @@
+# Dependabot (R70): security updates only, grouped into one PR per ecosystem.
+# `open-pull-requests-limit: 0` turns version updates off; security updates have their own limit and
+# still open. PRs target the default branch (main), so CI runs on them. Supersede them with a real
+# upgrade PR when a fix needs more than a bump (CLAUDE.md, "Tracking work").
+version: 2
+updates:
+  - package-ecosystem: npm # pnpm (pnpm-lock.yaml)
+    directory: /astro-portfolio
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      actions-security:
+        applies-to: security-updates
+        patterns: ['*']
