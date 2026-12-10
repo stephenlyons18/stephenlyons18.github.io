@@ -66,7 +66,7 @@ pnpm install
 pnpm dev            # http://localhost:4321
 pnpm test           # unit tests
 pnpm lint           # Oxlint
-pnpm typecheck      # tsc --noEmit
+pnpm typecheck      # astro sync + tsc --noEmit
 pnpm build          # → dist/
 pnpm e2e            # Playwright against the build (run `pnpm exec playwright install chromium` once)
 pnpm format         # Prettier
