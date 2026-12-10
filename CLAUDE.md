@@ -56,7 +56,8 @@ The repo is **public**, so development is not tracked in public issues. Instead:
 - **A finding that is still exploitable or still exposed** (a live secret, an open misconfiguration) starts as a
   private board draft, not a public issue, so the issue doesn't advertise it. Open the issue once it's fixed, if
   at all, and keep secret values, key hashes and exact locations out of every card, PR and issue.
-- Dependabot PRs land on the board by themselves. Supersede them with a real upgrade PR and close them with a comment.
+- Dependabot PRs land on the board by themselves. `.github/dependabot.yml` asks for security updates only, grouped
+  per ecosystem (version updates are off). Supersede them with a real upgrade PR and close them with a comment.
 
 | Column      | Means                                                                              |
 | ----------- | ---------------------------------------------------------------------------------- |
