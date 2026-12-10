@@ -40,7 +40,7 @@ import {
     normalizeHex,
     stamp,
 } from '../lib/paint/spray';
-import { CHUNK_ROWS, Surface, type Chunk } from '../lib/paint/surface';
+import { CELL_BYTES, CHUNK_ROWS, Surface, type Chunk } from '../lib/paint/surface';
 
 declare global {
     interface Window {
@@ -189,14 +189,24 @@ function pixelOf(i: number): number {
     return pixels[i]!;
 }
 
-function drawCell(c: Chunk, x: number, y: number, mask: number, color: number): void {
+function drawCell(
+    c: Chunk,
+    x: number,
+    y: number,
+    mask: number,
+    color: number,
+    under: number,
+    underColor: number,
+): void {
     const t = tileFor(c);
     const p = mask ? pixelOf(color) : 0;
+    const u = under ? pixelOf(underColor) : 0;
     const o = y * 2 * t.w + x * 2;
-    t.px[o] = mask & TL ? p : 0;
-    t.px[o + 1] = mask & TR ? p : 0;
-    t.px[o + t.w] = mask & BL ? p : 0;
-    t.px[o + t.w + 1] = mask & BR ? p : 0;
+    // Top coat dots, then the under layer through the gaps (the two masks never overlap).
+    t.px[o] = mask & TL ? p : under & TL ? u : 0;
+    t.px[o + 1] = mask & TR ? p : under & TR ? u : 0;
+    t.px[o + t.w] = mask & BL ? p : under & BL ? u : 0;
+    t.px[o + t.w + 1] = mask & BR ? p : under & BR ? u : 0;
     if (x * 2 < t.x0) t.x0 = x * 2;
     if (x * 2 + 1 > t.x1) t.x1 = x * 2 + 1;
     if (y * 2 < t.y0) t.y0 = y * 2;
@@ -698,13 +708,19 @@ function saveArt(): void {
     let bin = '';
     for (let i = 0; i < data.length; i += 0x8000)
         bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
-    store.set(sessionStorage, artKey, JSON.stringify({ cell, palette, data: btoa(bin) }));
+    store.set(
+        sessionStorage,
+        artKey,
+        JSON.stringify({ v: CELL_BYTES, cell, palette, data: btoa(bin) }),
+    );
 }
 function loadArt(): void {
     const raw = store.get(sessionStorage, artKey);
     if (!raw || !settings.keep) return;
     try {
-        const v = JSON.parse(raw) as { cell: number; palette: string[]; data: string };
+        const v = JSON.parse(raw) as { v?: number; cell: number; palette: string[]; data: string };
+        // Paint saved in an older layout (before layers) can't be read: start clean.
+        if (v.v !== CELL_BYTES) throw new Error('old kept paint');
         const data = Uint8Array.from(atob(v.data), (c) => c.charCodeAt(0));
         ensureLayer();
         surface.load(v.palette, data, performance.now() / 1000, v.cell / cell);
