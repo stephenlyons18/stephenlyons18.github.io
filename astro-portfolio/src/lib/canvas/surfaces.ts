@@ -93,6 +93,38 @@ class Painter {
             for (let x = Math.max(0, x0); x < Math.min(this.m.cols, x1); x++)
                 this.put(x, y, level, dot, base, tooth);
     }
+    /** A shade `t` (0–1) on `ramp`, dithered per cell (`jitter` in quarter levels). */
+    tone(x: number, y: number, t: number, ramp: Ramp, tooth = 0.97, jitter = 0.8): void {
+        const n = ramp.length - 1;
+        const v = clamp(
+            Math.round(clamp(t, 0, 1) * n * 4 + (hash3(x, y, 77) - 0.5) * jitter),
+            0,
+            n * 4,
+        );
+        const i = Math.min(n - 1, v >> 2);
+        this.put(x, y, v - i * 4, ramp[i + 1]!, ramp[i]!, tooth);
+    }
+    /** Stencil text, `scale` cells per font pixel; only the lit pixels are written. Returns its width. */
+    text(x: number, y: number, str: string, dot: Slot, scale = 1, tooth = 0.97): number {
+        let cx = x;
+        for (const ch of str) {
+            const g = FONT[ch] ?? 0;
+            for (let r = 0; r < 5; r++)
+                for (let c = 0; c < 3; c++)
+                    if (g & (1 << (14 - r * 3 - c)))
+                        for (let k = 0; k < scale * scale; k++)
+                            this.put(
+                                cx + c * scale + (k % scale),
+                                y + r * scale + Math.floor(k / scale),
+                                4,
+                                dot,
+                                dot,
+                                tooth,
+                            );
+            cx += 4 * scale;
+        }
+        return cx - x - scale;
+    }
     /**
      * A crack: a jagged walk mostly downward from (x, y), `len` cells, an occasional branch. Paint
      * barely gets into it, so it shows through every coat.
@@ -110,6 +142,64 @@ class Painter {
         }
     }
 }
+
+// ── Shading (R95) ────────────────────────────────────────────────────────────────────────────────
+/**
+ * A ramp of slots, dark to light. `Painter.tone` places a value 0–1 on it: between two neighbouring
+ * slots at one of the dither's levels, so a ramp of four slots has 13 steps, and a little noise per
+ * cell turns banded steps into a dithered gradient (curved roofs, wheels, sheen).
+ */
+type Ramp = readonly Slot[];
+/** Stainless and painted steel, glass. */
+const STEEL: Ramp = [SLOT.bg, SLOT.faceLo, SLOT.face, SLOT.glint];
+/** Concrete, ballast, poles: the neutral greys. */
+const GREY: Ramp = [SLOT.bg, SLOT.body, SLOT.glint];
+/** A freight car's paint. */
+const FREIGHT: Ramp = [SLOT.bg, SLOT.deep, SLOT.rust, SLOT.glint];
+
+/** A 3 × 5 stencil font (rows top to bottom, 3 bits each) for car numbers and reporting marks. */
+const FONT: Record<string, number> = {};
+for (const [ch, bits] of Object.entries({
+    '0': '111101101101111',
+    '1': '010110010010111',
+    '2': '111001111100111',
+    '3': '111001011001111',
+    '4': '101101111001001',
+    '5': '111100111001111',
+    '6': '111100111101111',
+    '7': '111001010010010',
+    '8': '111101111101111',
+    '9': '111101111001111',
+    A: '010101111101101',
+    B: '110101110101110',
+    C: '011100100100011',
+    D: '110101101101110',
+    E: '111100110100111',
+    F: '111100110100100',
+    G: '011100101101011',
+    H: '101101111101101',
+    I: '111010010010111',
+    J: '001001001101010',
+    K: '101101110101101',
+    L: '100100100100111',
+    M: '101111111101101',
+    N: '110101101101101',
+    O: '010101101101010',
+    P: '110101110100100',
+    Q: '010101101110011',
+    R: '110101110101101',
+    S: '011100010001110',
+    T: '111010010010010',
+    U: '101101101101111',
+    V: '101101101101010',
+    W: '101101111111101',
+    X: '101101010101101',
+    Y: '101101010010010',
+    Z: '111001010100111',
+    '-': '000000111000000',
+    '.': '000000000000010',
+}))
+    FONT[ch] = parseInt(bits, 2);
 
 // ── Brick ────────────────────────────────────────────────────────────────────────────────────────
 /** A brick is 7 × 2 cells plus a cell of mortar each way (about a real brick's 3.5 : 1). */
@@ -141,7 +231,7 @@ function brick(p: Painter, s: number, wear: number): void {
  * Buff patches: flat rectangles of grey where someone rolled paint over old tags. A smooth coat, so
  * spray takes on it evenly.
  */
-function buffs(p: Painter, s: number, wear: number): void {
+function buffs(p: Painter, s: number, wear: number, ramp?: Ramp): void {
     if (!wear) return;
     const R = 48;
     for (let ry = 0; ry * R < p.m.rows; ry++)
@@ -157,60 +247,277 @@ function buffs(p: Painter, s: number, wear: number): void {
                     // A roller leaves a ragged edge.
                     const edge = x === x0 || x === x0 + w - 1 || y === y0 || y === y0 + h - 1;
                     if (edge && hash3(x, y, s + 9) < 0.5) continue;
-                    p.put(x, y, edge ? 3 : 4, SLOT.body, SLOT.bg, 1);
+                    // On concrete, a flat coat a shade off the wall, no texture through it.
+                    if (ramp) p.tone(x, y, edge ? 0.55 : 0.6, ramp, 1, 0.2);
+                    else p.put(x, y, edge ? 3 : 4, SLOT.body, SLOT.bg, 1);
                 }
         }
 }
 
 // ── Concrete ─────────────────────────────────────────────────────────────────────────────────────
-/** Poured panels between joints, with form-tie holes on a grid. */
-export const PANEL_W = 48;
-export const PANEL_H = 32;
+/**
+ * A board-formed retaining wall, poured in lifts: a horizontal lift line every PANEL_H rows (the
+ * cold joint between pours), a tooled control joint every PANEL_W cells, form-tie holes on a grid,
+ * the faint grain of the form boards. Cracks start at ties and joints, wander down, branch, taper
+ * and stop at the next joint (that's what control joints are for). Wear adds map cracking,
+ * spalls with rusting rebar, rust bleed from the ties, water stains and white efflorescence.
+ */
+export const PANEL_W = 96;
+export const PANEL_H = 36;
+const TIE = 12;
 
 function concrete(p: Painter, s: number, wear: number): void {
     const { cols, rows } = p.m;
-    for (let y = 0; y < rows; y++)
+    const shade = new Float32Array(cols * rows);
+    // Base: pour-to-pour tone, the form boards' grain, mottling, aggregate and bug holes.
+    for (let y = 0; y < rows; y++) {
+        const lift = Math.floor(y / PANEL_H);
+        const board = Math.floor(y / 6);
         for (let x = 0; x < cols; x++) {
+            const bay = Math.floor(x / PANEL_W);
             const r = hash3(x, y, s);
-            const px = x % PANEL_W;
-            const py = y % PANEL_H;
-            if (px === 0 || py === 0) {
-                p.put(x, y, 3, SLOT.deep, SLOT.ink, 0.45);
-                continue;
-            }
-            if (px % 12 === 6 && py % 10 === 6) {
-                p.put(x, y, 4, SLOT.ink, SLOT.ink, 0.2); // form-tie hole
-                continue;
-            }
-            const n = noise(x, y, 9, s + 2);
-            if (r < 0.025)
-                p.put(x, y, 1, SLOT.ink, SLOT.body, 0.4); // a pit
-            else if (wear === 2 && n > 0.8)
-                p.put(x, y, 2, SLOT.chip, SLOT.deep, 0.55); // spalled
-            else
-                p.put(
-                    x,
-                    y,
-                    n > 0.55 ? 2 : 1,
-                    r < 0.5 ? SLOT.faceLo : SLOT.chip,
-                    SLOT.body,
-                    0.75 + 0.25 * r,
-                );
-        }
-    // Water stains run down from the top of a panel.
-    for (let x = 0; x < cols; x++) {
-        const col = hash3(x >> 2, 0, s + 3);
-        if (col > 0.05 + 0.08 * wear) continue;
-        for (let py = 0; py * PANEL_H < rows; py++) {
-            const len = 4 + Math.floor(hash3(x >> 2, py, s + 4) * (8 + 10 * wear));
-            for (let k = 1; k < len; k++) {
-                const y = py * PANEL_H + k;
-                if (hash3(x, y, s + 5) < k / len) continue;
-                p.put(x, y, 1, SLOT.deep, SLOT.body, 0.7);
-            }
+            let t =
+                0.66 +
+                (hash3(bay, lift, s + 1) - 0.5) * 0.08 +
+                (noise(x, y, 22, s + 2) - 0.5) * 0.16 +
+                (hash3(x >> 1, y >> 1, s + 3) - 0.5) * 0.07 +
+                (hash3(Math.floor(x / 24), board, s + 4) - 0.5) * 0.05;
+            if (y % 6 === 5 && noise(x, board, 7, s + 5) > 0.45) t -= 0.05; // board seam
+            if (r < 0.02)
+                t += 0.1; // a pale stone in the aggregate
+            else if (r > 0.985) t -= 0.14; // a bug hole
+            shade[y * cols + x] = t;
         }
     }
-    panelCracks(p, s, wear, PANEL_W, PANEL_H);
+    const at = (x: number, y: number) =>
+        x >= 0 && y >= 0 && x < cols && y < rows ? y * cols + x : -1;
+    const add = (x: number, y: number, d: number) => {
+        const i = at(x, y);
+        if (i >= 0) shade[i]! += d;
+    };
+    const tooth = new Float32Array(cols * rows).fill(0.92);
+    const crackAt = new Uint8Array(cols * rows); // 0 none, 1 hairline, 2 open, 3 wide
+
+    // Map cracking (crazing): a fine polygon net where the surface dried too fast. A jittered
+    // point per 7 × 7 block (computed once); a cell on the border between two points' regions.
+    const craze = 0.78 - 0.1 * wear;
+    const G = 7;
+    const gw = Math.ceil(cols / G) + 2;
+    const gh = Math.ceil(rows / G) + 2;
+    const ptX = new Float32Array(gw * gh);
+    const ptY = new Float32Array(gw * gh);
+    for (let gy = -1; gy < gh - 1; gy++)
+        for (let gx = -1; gx < gw - 1; gx++) {
+            const k = (gy + 1) * gw + gx + 1;
+            ptX[k] = (gx + hash3(gx, gy, s + 7)) * G;
+            ptY[k] = (gy + hash3(gx, gy, s + 8)) * G;
+        }
+    let crazeOn = -1;
+    for (let y = 0; y < rows; y++)
+        for (let x = 0; x < cols; x++) {
+            const gx = Math.floor(x / G);
+            const gy = Math.floor(y / G);
+            // Where it crazes is smooth and slow, so one look per block is enough.
+            if (x % G === 0 || crazeOn < 0)
+                crazeOn = noise(gx * G + 3, gy * G + 3, 30, s + 6) < craze ? 0 : 1;
+            if (!crazeOn) continue;
+            let d1 = 1e9;
+            let d2 = 1e9;
+            for (let j = 0; j <= 2; j++)
+                for (let i = 0; i <= 2; i++) {
+                    const k = (gy + j) * gw + gx + i;
+                    const d = (x - ptX[k]!) ** 2 + (y - ptY[k]!) ** 2;
+                    if (d < d1) [d1, d2] = [d, d1];
+                    else if (d < d2) d2 = d;
+                }
+            if (Math.sqrt(d2) - Math.sqrt(d1) < 0.9) {
+                shade[y * cols + x]! -= 0.16;
+                tooth[y * cols + x] = 0.7;
+            }
+        }
+
+    // Cracks, per bay and lift, clipped to it: they stop at the joints.
+    const bays = Math.ceil(cols / PANEL_W);
+    const lifts = Math.ceil(rows / PANEL_H);
+    const per = [0.9, 1.8, 3][wear]!;
+    for (let ly = 0; ly < lifts; ly++)
+        for (let bx = 0; bx < bays; bx++) {
+            const rand = rng(Math.floor(hash3(bx, ly, s + 9) * 2 ** 32));
+            const x0 = bx * PANEL_W + 1;
+            const x1 = x0 + PANEL_W - 2;
+            const y0 = ly * PANEL_H + 1;
+            // A crack can run on across one lift line; the control joints stop it.
+            const y1 = y0 + PANEL_H * 2 - 2;
+            const n = Math.floor(per + rand());
+            for (let k = 0; k < n; k++) {
+                // From a tie hole or from the lift line above.
+                const fromTie = rand() < 0.5;
+                const sx = fromTie
+                    ? x0 + 5 + TIE * Math.floor(rand() * (PANEL_W / TIE - 1))
+                    : x0 + 2 + Math.floor(rand() * (PANEL_W - 4));
+                const sy = fromTie ? y0 + 5 + TIE * Math.floor(rand() * (PANEL_H / TIE)) : y0;
+                walkCrack(sx, sy, 2 + (rand() < 0.4 ? 1 : 0), 14 + rand() * 40, 0);
+            }
+            function walkCrack(cx: number, cy: number, w: number, len: number, depth: number) {
+                let a = Math.PI / 2 + (rand() - 0.5) * 1.2; // mostly down
+                let fx = cx + 0.5;
+                let fy = cy + 0.5;
+                for (let i = 0; i < len; i++) {
+                    const x = Math.floor(fx);
+                    const y = Math.floor(fy);
+                    if (x < x0 || x > x1 || y < y0 || y > y1) return;
+                    const width = i > len * 0.75 ? 1 : i > len * 0.35 ? Math.min(w, 2) : w;
+                    const idx = at(x, y);
+                    if (idx >= 0) crackAt[idx] = Math.max(crackAt[idx]!, width);
+                    if (width === 3) {
+                        const j = at(x + 1, y);
+                        if (j >= 0 && x + 1 <= x1) crackAt[j] = Math.max(crackAt[j]!, 2);
+                    }
+                    a += (rand() - 0.5) * 0.7;
+                    a = clamp(a, 0.35, Math.PI - 0.35);
+                    fx += Math.cos(a);
+                    fy += Math.sin(a) * 0.8 + 0.2;
+                    if (depth < 2 && rand() < 0.04)
+                        walkCrack(
+                            x,
+                            y,
+                            Math.max(1, width - 1),
+                            len * (0.25 + rand() * 0.3),
+                            depth + 1,
+                        );
+                }
+            }
+        }
+
+    // Spalls: the face broke off (frost, rusting rebar), aggregate showing, rebar in the deep ones.
+    const spalls = [0.25, 0.9, 2][wear]!;
+    const rustAt = new Uint8Array(cols * rows);
+    for (let ly = 0; ly < lifts; ly++)
+        for (let bx = 0; bx < bays; bx++) {
+            const rand = rng(Math.floor(hash3(bx, ly, s + 10) * 2 ** 32));
+            const n = Math.floor(spalls + rand());
+            for (let k = 0; k < n; k++) {
+                const r = 2 + rand() * (2 + 2.5 * wear);
+                const cx = bx * PANEL_W + 4 + Math.floor(rand() * (PANEL_W - 8));
+                const cy = ly * PANEL_H + 4 + Math.floor(rand() * (PANEL_H - 8));
+                const rebar = r > 3.5;
+                const R = Math.ceil(r * 1.3);
+                for (let dy = -R; dy <= R; dy++)
+                    for (let dx = -R; dx <= R; dx++) {
+                        const ang = Math.atan2(dy, dx);
+                        const edge = r * (0.75 + 0.5 * noise(ang * 3 + 10, k, 1, s + 11));
+                        const d = Math.hypot(dx, dy * 1.3);
+                        const i = at(cx + dx, cy + dy);
+                        if (i < 0 || d > edge || Math.floor((cy + dy) / PANEL_H) !== ly) continue;
+                        // Light from above: the upper wall of the hollow is in shadow, the lower lit.
+                        const rim = d > edge - 1.1;
+                        let t = 0.3 + (hash3(cx + dx, cy + dy, s + 12) - 0.5) * 0.36;
+                        if (rim) t = dy < 0 ? 0.1 : 0.78;
+                        shade[i] = t;
+                        tooth[i] = 0.5;
+                        if (rebar && dy === 0 && Math.abs(dx) < edge - 1) rustAt[i] = 3;
+                    }
+                if (rebar)
+                    for (let dx = -Math.floor(r) + 1; dx < r - 1; dx++) {
+                        if (hash3(cx + dx, cy, s + 13) > 0.5) continue;
+                        const len = 3 + Math.floor(hash3(cx + dx, cy, s + 14) * (6 + 6 * wear));
+                        for (let k2 = Math.ceil(r); k2 < len + r; k2++) {
+                            const i = at(cx + dx, cy + k2);
+                            if (i >= 0 && hash3(cx + dx, cy + k2, s + 15) > (k2 - r) / len)
+                                rustAt[i] = Math.max(rustAt[i]!, 1);
+                        }
+                    }
+            }
+        }
+
+    // Tie holes (and, worn, the rust that bleeds from them), and stains from the lift lines.
+    for (let y = 0; y < rows; y++)
+        for (let x = 0; x < cols; x++) {
+            const tie = x % TIE === 6 && (y % PANEL_H) % TIE === 6;
+            if (!tie) continue;
+            const plugged = hash3(x, y, s + 16) < 0.25;
+            if (plugged) {
+                for (const [dx, dy] of [
+                    [0, 0],
+                    [1, 0],
+                    [0, 1],
+                    [1, 1],
+                ])
+                    add(x + dx, y + dy, 0.12);
+                continue;
+            }
+            const i = at(x, y)!;
+            shade[i] = 0.04;
+            tooth[i] = 0.2;
+            for (const [dx, dy] of [
+                [-1, 0],
+                [1, 0],
+                [0, -1],
+                [0, 1],
+            ])
+                add(x + dx, y + dy, -0.1);
+            if (wear && hash3(x, y, s + 17) < 0.15 * wear) {
+                const len = 3 + Math.floor(hash3(x, y, s + 18) * 10 * wear);
+                for (let k = 1; k <= len; k++) {
+                    const j = at(x, y + k);
+                    if (j >= 0 && hash3(x, y + k, s + 19) > k / (len + 1))
+                        rustAt[j] = Math.max(rustAt[j]!, 1);
+                }
+            }
+        }
+    for (let x = 0; x < cols; x++) {
+        const h = hash3(x >> 1, 0, s + 20);
+        if (h > 0.08 + 0.1 * wear) continue;
+        const len = 4 + Math.floor(hash3(x >> 1, 1, s + 21) * (10 + 14 * wear));
+        for (let ly = 0; ly * PANEL_H < rows; ly++)
+            for (let k = 1; k < len; k++) {
+                if (hash3(x, ly * PANEL_H + k, s + 22) < k / len) continue;
+                add(x, ly * PANEL_H + k, -0.12);
+            }
+    }
+    // Efflorescence: water through a crack leaves white salt below it.
+    for (let y = rows - 1; y >= 0; y--)
+        for (let x = 0; x < cols; x++) {
+            const i = y * cols + x;
+            if (crackAt[i]! < 2 || hash3(x, y, s + 23) > 0.08 + 0.08 * wear) continue;
+            const len = 2 + Math.floor(hash3(x, y, s + 24) * 6);
+            for (let k = 1; k <= len; k++)
+                if (!crackAt[at(x, y + k)]) add(x, y + k, 0.18 * (1 - k / (len + 1)));
+        }
+
+    for (let y = 0; y < rows; y++)
+        for (let x = 0; x < cols; x++) {
+            const i = y * cols + x;
+            const c = crackAt[i]!;
+            if (y % PANEL_H === 0) {
+                // The lift line: a dark seam, a lip of grout catching the light under it.
+                p.tone(x, y, 0.36, GREY, 0.6, 0.3);
+                continue;
+            }
+            if (x % PANEL_W === 0) {
+                p.tone(x, y, 0.16, GREY, 0.45, 0.3); // control joint
+                continue;
+            }
+            if (y % PANEL_H === 1) shade[i]! += 0.1;
+            if (x % PANEL_W === 1) shade[i]! -= 0.08;
+            if (c) {
+                // A crack's broken edge catches the light on one side.
+                if (c === 1) p.put(x, y, 2, SLOT.ink, SLOT.body, 0.35);
+                else p.put(x, y, c === 3 ? 4 : 3, SLOT.ink, SLOT.deep, 0.12);
+                continue;
+            }
+            if (crackAt[at(x - 1, y)]! >= 2) shade[i]! += 0.08;
+            if (crackAt[at(x + 1, y)]! >= 2) shade[i]! -= 0.1;
+            if (rustAt[i]) {
+                // Rebar shows dark in its hollow; its rust bleeds down the face.
+                if (rustAt[i] === 3) p.put(x, y, 4, SLOT.ink, SLOT.ink, 0.6);
+                else if (hash3(x, y, s + 25) < 0.55) p.put(x, y, 1, SLOT.rust, SLOT.body, 0.7);
+                else p.tone(x, y, shade[i]! - 0.06, GREY, 0.8, 0.5);
+                continue;
+            }
+            p.tone(x, y, shade[i]!, GREY, tooth[i]!, 0.5);
+        }
+    buffs(p, s, wear, GREY);
 }
 
 function panelCracks(p: Painter, s: number, wear: number, pw: number, ph: number, y0 = 0): void {
@@ -229,35 +536,125 @@ function panelCracks(p: Painter, s: number, wear: number, pw: number, ph: number
         }
 }
 
-// ── Track, under vehicles ────────────────────────────────────────────────────────────────────────
+// ── The yard, around vehicles ────────────────────────────────────────────────────────────────────
+/**
+ * How a vehicle sits on the board: big enough to read (a whole car where the screen is wide
+ * enough, its neighbours' ends either side), standing on a track near the bottom.
+ */
+interface Layout {
+    H: number;
+    L: number;
+    gap: number;
+    top: number;
+    rail: number;
+    x0: number;
+}
+function layout(cols: number, rows: number, ratio: number, under: number, gapK: number): Layout {
+    const ground = Math.max(3, Math.round(rows * 0.11));
+    const room = rows - ground - 4;
+    const Hh = Math.max(4, Math.floor(room / (1 + under)));
+    const Hw = Math.floor((cols - 6) / (ratio + 2 * gapK));
+    const H = Math.max(
+        4,
+        Math.min(Hh, Math.max(Hw, Math.min(Hh, Math.max(24, Math.round(rows * 0.27))))),
+    );
+    const L = Math.round(H * ratio);
+    const gap = Math.max(2, Math.round(H * gapK));
+    const rail = Math.min(rows - 1, rows - ground);
+    const top = rail - Math.round(H * (1 + under));
+    // A whole car fits: centre it. Otherwise show its near end, with the gap and the car before.
+    const x0 = L + 2 * gap + 4 <= cols ? Math.floor((cols - L) / 2) : Math.round(cols * 0.3);
+    return { H, L, gap, top, rail, x0 };
+}
+
+/** The cars' left edges that touch the board. */
+function cars(cols: number, { L, gap, x0 }: Layout): number[] {
+    const out: number[] = [];
+    for (let X = x0 - Math.ceil(x0 / (L + gap)) * (L + gap); X < cols; X += L + gap) out.push(X);
+    return out;
+}
+
+/** Night over a yard: stars, a city skyline (lit windows, a water tank or two), yard lights. */
+function yard(p: Painter, s: number, carTop: number, horizon: number): void {
+    const { cols } = p.m;
+    sky(p, s, horizon);
+    // Buildings rise up to ~60% of the sky over the car's roof.
+    const above = Math.max(2, Math.round(carTop * 0.62));
+    let x = -Math.floor(hash3(0, 0, s + 50) * 8);
+    for (let b = 0; x < cols; b++) {
+        const w = 5 + Math.floor(hash3(b, 1, s + 50) * 14);
+        const h = horizon - carTop + Math.max(1, Math.round(hash3(b, 2, s + 50) ** 1.6 * above));
+        const y0 = horizon - h;
+        for (let y = y0; y < horizon; y++)
+            for (let xx = Math.max(0, x); xx < Math.min(cols, x + w); xx++) {
+                const lit =
+                    (xx - x) % 3 === 1 &&
+                    (y - y0) % 3 === 1 &&
+                    y > y0 &&
+                    xx < x + w - 1 &&
+                    hash3(xx, y, s + 51) < 0.16;
+                if (lit) p.put(xx, y, 2, SLOT.glint, SLOT.body, 1);
+                else p.tone(xx, y, 0.2 + (xx === x ? 0.05 : 0), GREY, 1, 0.4);
+            }
+        if (w > 7 && hash3(b, 3, s + 50) < 0.3) {
+            // A rooftop water tank on its legs, a conical lid.
+            const tx = x + 2 + Math.floor(hash3(b, 4, s + 50) * (w - 6));
+            for (let y = y0 - 5; y < y0 - 2; y++)
+                for (let k = 0; k < 4; k++) p.tone(tx + k, y, 0.26, GREY, 1, 0);
+            p.tone(tx + 1, y0 - 6, 0.24, GREY, 1, 0);
+            p.tone(tx + 2, y0 - 6, 0.24, GREY, 1, 0);
+            for (const k of [0, 3])
+                for (let y = y0 - 2; y < y0; y++) p.tone(tx + k, y, 0.22, GREY, 1, 0);
+        }
+        x += w + (hash3(b, 5, s + 50) < 0.3 ? 1 + Math.floor(hash3(b, 6, s + 50) * 3) : 0);
+    }
+    // Yard lights on tall poles, a soft glow round each lamp.
+    for (let k = 0; k < Math.max(1, Math.round(cols / 160)); k++) {
+        const px = Math.floor(
+            ((k + 0.3 + hash3(k, 7, s + 50) * 0.4) * cols) / Math.max(1, Math.round(cols / 160)),
+        );
+        const py = Math.max(2, Math.round(carTop * 0.3));
+        for (let y = py; y < horizon; y++) p.tone(px, y, 0.3, GREY, 0.9, 0);
+        for (let dy = -3; dy <= 3; dy++)
+            for (let dx = -4; dx <= 4; dx++) {
+                const d = Math.hypot(dx, dy * 1.4);
+                if (d < 1.2) p.put(px + dx, py + dy, 4, SLOT.glint, SLOT.glint, 1);
+                else if (d < 4.2 && hash3(px + dx, py + dy, s + 52) < 0.6 - d * 0.12)
+                    p.put(px + dx, py + dy, 1, SLOT.glint, SLOT.bg, 1);
+            }
+    }
+}
+
+/** The track: a lit rail head (full width), its web, sleepers and ballast, a weed or two. */
 function track(p: Painter, s: number, y: number): void {
     const { cols, rows } = p.m;
     for (let x = 0; x < cols; x++) p.put(x, y, 3, SLOT.glint, SLOT.deep, 0.9);
-    for (let yy = y + 1; yy < rows; yy++)
+    for (let x = 0; x < cols; x++) p.tone(x, y + 1, 0.24, GREY, 0.8);
+    for (let yy = y + 2; yy < rows; yy++)
         for (let x = 0; x < cols; x++) {
-            const tie = x % 7 < 4 && yy <= y + 2;
-            const r = hash3(x, yy, s + 11);
-            if (tie) p.put(x, yy, 3, SLOT.deep, SLOT.bg, 0.8);
-            else
-                p.put(
-                    x,
-                    yy,
-                    r < 0.45 ? 1 : r < 0.75 ? 2 : 0,
-                    r < 0.6 ? SLOT.line : SLOT.chip,
-                    SLOT.bg,
-                    0.6,
-                );
+            const tie = x % 9 < 6 && yy <= y + 3;
+            const r = hash3(x >> 1, yy, s + 11);
+            if (tie) p.tone(x, yy, yy === y + 2 ? 0.4 : 0.28, GREY, 0.8);
+            else if (r < 0.04 && yy < y + 6)
+                p.put(x, yy, 2, SLOT.line, SLOT.bg, 0.8); // weeds
+            else p.tone(x, yy, 0.12 + r * 0.32 - (yy - y) * 0.01, GREY, 0.6, 1.4);
         }
 }
 
-function wheel(p: Painter, cx: number, cy: number, r: number): void {
-    for (let y = -r; y <= r; y++)
-        for (let x = -r; x <= r; x++) {
+/** A shaded steel wheel, lit from the top left: tread, plate, hub. */
+function wheel(p: Painter, cx: number, cy: number, r: number, ramp: Ramp = STEEL): void {
+    const R = Math.ceil(r);
+    for (let y = -R; y <= R; y++)
+        for (let x = -R; x <= R; x++) {
             const d = Math.hypot(x, y);
-            if (d > r + 0.3) continue;
-            if (d > r - 1) p.put(cx + x, cy + y, 4, SLOT.ink, SLOT.ink, 0.7);
-            else if (d < 1) p.put(cx + x, cy + y, 2, SLOT.glint, SLOT.deep, 0.8);
-            else p.put(cx + x, cy + y, 2, SLOT.deep, SLOT.ink, 0.8);
+            if (d > r + 0.35) continue;
+            const light = -(x + y) / (r * 2.8);
+            // A bright tread round a dark plate reads as a wheel at any size.
+            let t = 0.28 + light * 0.45;
+            if (d > r - 1) t = 0.56 + light * 0.35;
+            else if (d > r - 2 && r >= 4) t = 0.1;
+            else if (d < Math.max(0.8, r * 0.3)) t = 0.62 + light * 0.3;
+            p.tone(cx + x, cy + y, t, ramp, 0.85);
         }
 }
 
@@ -268,165 +665,482 @@ function sky(p: Painter, s: number, y1: number): void {
             if (hash3(x, y, s + 12) < 0.012) p.put(x, y, 1, SLOT.glint, SLOT.bg, 1);
 }
 
+/** Fill a box with a shade (exclusive ends). */
+function shadeBox(
+    p: Painter,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    t: number,
+    ramp: Ramp,
+    tooth = 0.9,
+): void {
+    for (let y = y0; y < y1; y++)
+        for (let x = x0; x < x1; x++) p.tone(x, y, t + (y === y0 ? 0.15 : 0), ramp, tooth);
+}
+
+/** Old tags somebody buffed: a ghost of the scribble, a shade off the panel. */
+function ghosts(
+    p: Painter,
+    s: number,
+    x0: number,
+    x1: number,
+    y0: number,
+    y1: number,
+    n: number,
+    read: (x: number, y: number) => number,
+    ramp: Ramp,
+): void {
+    for (let k = 0; k < n; k++) {
+        const rand = rng(Math.floor(hash3(x0, k, s + 60) * 2 ** 32));
+        let x = x0 + Math.floor(rand() * (x1 - x0));
+        let y = y0 + Math.floor(rand() * (y1 - y0));
+        let a = rand() * 6.28;
+        for (let i = 0; i < 18 + rand() * 30; i++) {
+            if (x >= x0 && x < x1 && y >= y0 && y < y1) p.tone(x, y, read(x, y) - 0.09, ramp);
+            a += (rand() - 0.5) * 1.6;
+            x = Math.round(x + Math.cos(a) * 1.4);
+            y = Math.round(y + Math.sin(a));
+        }
+    }
+}
+
 // ── Freight boxcar ───────────────────────────────────────────────────────────────────────────────
+/**
+ * A 50-foot boxcar, side on: ribbed steel sides, a sliding door on its tracks, stencilled
+ * reporting marks and capacity data (made up), ladders and grab irons at the corners, the brake
+ * wheel at one end, three-piece trucks with their springs, knuckle couplers between cars.
+ */
 function boxcar(p: Painter, s: number, wear: number): void {
-    const { cols, rows } = p.m;
-    // The car fills the screen's height (standing close to it), its wheels on the track near the bottom.
-    // Room under it for the wheels (radius H/10) and the track: H + 2·H/10 + 8 rows.
-    const H = clamp(Math.floor((rows - 11) / 1.2), 30, 130);
-    const wr = Math.max(2, Math.round(H / 10));
-    const top = Math.max(3, rows - H - 2 * wr - 8);
-    const bottom = top + H;
-    const L = Math.round(H * 3.6);
-    const period = L + 6;
-    const post = Math.max(8, Math.round(H / 7));
-    const door0 = Math.round(L * 0.4);
-    const door1 = Math.round(L * 0.6);
-    sky(p, s, top);
-    for (let y = top; y < bottom; y++)
-        for (let x = 0; x < cols; x++) {
-            const cx = x % period;
-            const car = Math.floor(x / period);
-            if (cx >= L) {
-                // The gap between cars: the coupler near the bottom.
-                if (y > bottom - 6 && y < bottom - 3) p.put(x, y, 3, SLOT.deep, SLOT.ink, 0.6);
-                continue;
-            }
-            const r = hash3(x, y, s);
+    const { cols } = p.m;
+    const lay = layout(cols, p.m.rows, 4.4, 0.36, 0.06);
+    const { H, L, gap, top, rail } = lay;
+    const wr = Math.max(2, Math.round(H * 0.11));
+    const wy = rail - 1 - wr; // the treads sit on the rail
+    const sill = top + H;
+    yard(p, s, top, top + Math.round(H * 0.7));
+    const post = Math.max(5, Math.round(L / 19));
+    const dw = Math.round(L * 0.2);
+    const d0 = Math.round(L * 0.42);
+    const d1 = d0 + dw;
+    const rung = Math.max(2, Math.round(H * 0.075));
+    const scale = H >= 96 ? 2 : 1;
+    for (const X of cars(cols, lay)) {
+        const c = Math.round(X / (L + gap));
+        const cs = s + c * 101;
+        const body = (x: number, y: number) => {
+            const cx = x - X;
             const ry = y - top;
-            // Weathered car paint: fine flecks, not blotches.
-            let level = noise(x, y, 3, s + car) > 0.72 ? 3 : 2;
-            let dot: Slot = SLOT.face;
-            let tooth = 0.97;
-            if (ry < 2 || y >= bottom - 2)
-                [level, dot] = [3, SLOT.line]; // top chord, side sill
-            else if (cx >= door0 && cx < door1) {
-                // The sliding door: framed, ribbed across, with its track along the top.
-                if (cx === door0 || cx === door1 - 1) [level, dot] = [4, SLOT.line];
-                else if (ry === 3) [level, dot] = [4, SLOT.ink];
-                else if (ry % 6 === 0) [level, dot] = [1, SLOT.glint];
-                else if (ry % 6 === 1) [level, dot] = [3, SLOT.deep];
-            } else if (cx % post === 2)
-                [level, dot] = [1, SLOT.glint]; // a side post's lit edge
-            else if (cx % post === 3) {
-                [level, dot] = [3, SLOT.deep];
-                if (ry % 3 === 0) [level, dot] = [2, SLOT.chip]; // rivets
+            let t = 0.47 + (noise(x, y, 9, cs) - 0.5) * 0.06 - (ry / H) * 0.06;
+            if (cx >= d0 && cx < d1) {
+                // The door: framed, standing proud, ribbed across.
+                const k = ry % Math.max(4, Math.round(H * 0.14));
+                if (cx === d0) t = 0.68;
+                else if (cx === d1 - 1) t = 0.26;
+                else if (k === 0) t = 0.66;
+                else if (k === 1) t = 0.34;
+                else t = 0.5;
+            } else {
+                const k = cx % post;
+                if (k === 0)
+                    t += 0.16; // a side post's lit face
+                else if (k === 1) t -= 0.14; // its shadow
             }
-            if (wear && noise(x, y, 6, s + 20 + car) > 0.86 - 0.05 * wear && dot !== SLOT.line) {
-                [level, dot, tooth] = [r < 0.5 ? 3 : 2, SLOT.rust, 0.85];
+            if (ry < 2)
+                t = ry === 0 ? 0.7 : 0.3; // roof edge and its shadow
+            else if (ry >= H - 2) t = ry === H - 2 ? 0.6 : 0.28; // side sill
+            return t;
+        };
+        for (let ry = 0; ry < H; ry++)
+            for (let cx = -1; cx <= L; cx++) {
+                const x = X + cx;
+                if (x < 0 || x >= cols) continue;
+                const y = top + ry;
+                if (cx === -1 || cx === L) {
+                    if (ry === 0) p.tone(x, y, 0.66, FREIGHT); // the roof overhangs a little
+                    continue;
+                }
+                let t = body(x, y);
+                let tooth = 0.96;
+                if (wear && cx % post > 1 && noise(x, y, 7, cs + 3) > 0.86 - 0.06 * wear) {
+                    t -= 0.18; // rust patches
+                    tooth = 0.85;
+                }
+                if (cx === 0 || cx === L - 1) t -= 0.12;
+                p.tone(x, y, t, FREIGHT, tooth);
             }
-            p.put(x, y, level, dot, SLOT.bg, tooth);
+        // Door tracks top and bottom (the door slides left along them), stops, latch rods.
+        for (const ty of [top + 2, sill - 3])
+            for (let cx = d0 - dw; cx < d1 + 1; cx++)
+                p.tone(X + cx, ty, cx === d0 - dw || cx === d1 ? 0.75 : 0.36, FREIGHT, 0.8);
+        for (const lx of [d1 - 3, d0 + 2])
+            for (let y = top + Math.round(H * 0.2); y < sill - 4; y++)
+                p.tone(X + lx, y, 0.78, FREIGHT, 0.9);
+        p.tone(X + d1 - 4, top + Math.round(H * 0.55), 0.78, FREIGHT);
+        // Ladders and grab irons at both corners, a stirrup step under each.
+        for (const lx of [2, L - 6]) {
+            for (let y = top + Math.round(H * 0.18); y < sill + 2; y++) {
+                p.tone(X + lx, y, 0.8, FREIGHT, 0.9);
+                p.tone(X + lx + 3, y, 0.8, FREIGHT, 0.9);
+                if ((y - top) % rung === 0)
+                    for (let k = 1; k < 3; k++) p.tone(X + lx + k, y, 0.74, FREIGHT, 0.9);
+            }
+            p.tone(X + lx, sill + 2, 0.8, FREIGHT);
+            p.tone(X + lx + 3, sill + 2, 0.8, FREIGHT);
         }
-    // Rust streaks from the rivets.
-    if (wear)
-        for (let x = 0; x < cols; x++) {
-            const cx = x % period;
-            if (cx >= L || cx % post !== 3 || hash3(x, 1, s + 21) > 0.35 * wear) continue;
-            const y0 = top + 3 + Math.floor(hash3(x, 2, s + 22) * H * 0.5);
-            const len = 4 + Math.floor(hash3(x, 3, s + 23) * H * 0.35);
-            for (let y = y0; y < Math.min(bottom - 2, y0 + len); y++)
-                if (hash3(x, y, s + 24) > (y - y0) / len)
-                    p.put(x + 1, y, 1, SLOT.rust, SLOT.bg, 0.9);
+        // The brake wheel stands off the far end.
+        for (let y = top + 1; y < top + Math.max(3, Math.round(H * 0.22)); y++)
+            p.tone(X + L, y, 0.62, STEEL);
+        // Stencils: reporting marks and number, the capacity block, the consolidated stencil.
+        if (H >= 26) {
+            // Made-up marks: real reporting marks are 2–4 letters, so five can't be anyone's.
+            const MARKS = ['TAGGX', 'DRIPX', 'SPRYX', 'INKSX', 'CAPSX', 'WALLX'];
+            const marks = MARKS[Math.floor(hash3(c, 0, s + 70) * MARKS.length)]!;
+            const num = String(100000 + Math.floor(hash3(c, 9, s + 70) * 899999));
+            const tx = X + Math.max(8, Math.round(L * 0.07));
+            const ty = top + Math.round(H * 0.12);
+            const patched = wear && hash3(c, 10, s + 70) < 0.45;
+            if (patched)
+                shadeBox(
+                    p,
+                    tx - 2,
+                    ty - 2,
+                    tx + 6 * 4 * scale + 2,
+                    ty + 14 * scale + 2,
+                    0.58,
+                    FREIGHT,
+                    0.96,
+                );
+            p.text(tx, ty, marks, SLOT.glint, scale);
+            p.text(tx, ty + 7 * scale, num, SLOT.glint, scale);
+            const cy = top + Math.round(H * 0.6);
+            const lines = ['CAPY 154000', 'LD LMT 159700', 'LT WT 63300'];
+            if (H >= 44)
+                lines.forEach((ln, k) =>
+                    p.text(
+                        tx,
+                        cy + k * 6,
+                        ln.slice(0, Math.max(0, Math.floor((d0 - (tx - X) - 6) / 4))),
+                        SLOT.glint,
+                        1,
+                    ),
+                );
+            // The black consolidated-stencil panel on the right, with its lines of small data.
+            const bx = X + d1 + Math.round(L * 0.12);
+            const by = top + Math.round(H * 0.62);
+            const bw = Math.round(L * 0.11);
+            const bh = Math.max(4, Math.round(H * 0.18));
+            for (let y = by; y < by + bh; y++)
+                for (let x = bx; x < bx + bw; x++) {
+                    const ln =
+                        (y - by) % 2 === 1 &&
+                        x > bx &&
+                        x < bx + bw - 1 &&
+                        y < by + bh - 1 &&
+                        hash3(x, y, s + 71) < 0.7;
+                    p.put(x, y, ln ? 2 : 4, ln ? SLOT.glint : SLOT.ink, SLOT.ink, 0.95);
+                }
         }
-    // Trucks and wheels under each car, then the track.
-    for (let c = 0; c * period < cols; c++)
-        for (const f of [0.13, 0.87]) {
-            const tx = c * period + Math.round(L * f);
-            p.box(tx - wr * 3, bottom, tx + wr * 3, bottom + 2, 3, SLOT.deep, SLOT.ink, 0.7);
-            wheel(p, tx - wr * 2, bottom + wr + 1, wr);
-            wheel(p, tx + wr * 2, bottom + wr + 1, wr);
+        // Reflective squares along the sill.
+        for (let k = 1; k < 9; k++) {
+            const rx = X + Math.round((L * k) / 9);
+            if (rx > X + d0 - 3 && rx < X + d1 + 1) continue;
+            for (let i = 0; i < 2; i++) p.put(rx + i, sill - 4, 4, SLOT.glint, SLOT.glint, 0.9);
         }
-    track(p, s, bottom + wr * 2 + 2);
+        if (wear) ghosts(p, cs, X + 6, X + L - 6, top + 4, sill - 4, 3 * wear, body, FREIGHT);
+        // Rust streaks run from the post seams.
+        if (wear)
+            for (let cx = 0; cx < L; cx += post) {
+                if (hash3(X + cx, 1, s + 21) > 0.3 * wear) continue;
+                const y0 = top + 3 + Math.floor(hash3(X + cx, 2, s + 22) * H * 0.4);
+                const len = 4 + Math.floor(hash3(X + cx, 3, s + 23) * H * 0.4);
+                for (let y = y0; y < Math.min(sill - 3, y0 + len); y++)
+                    if (hash3(X + cx, y, s + 24) > (y - y0) / len)
+                        p.tone(X + cx + 2, y, 0.3, FREIGHT, 0.9);
+            }
+        // Underframe: the centre sill's shadow, the air reservoir, then the trucks.
+        shadeBox(
+            p,
+            X + Math.round(L * 0.2),
+            sill,
+            X + Math.round(L * 0.8),
+            sill + Math.max(1, Math.round(H * 0.05)),
+            0.1,
+            STEEL,
+        );
+        const resY = sill + Math.max(1, Math.round(H * 0.05));
+        const resH = Math.max(2, Math.round(H * 0.08));
+        for (let y = resY; y < resY + resH; y++)
+            for (let x = X + Math.round(L * 0.34); x < X + Math.round(L * 0.5); x++)
+                p.tone(x, y, 0.45 - ((y - resY) / resH) * 0.3, STEEL, 0.85);
+        for (const f of [0.13, 0.87]) freightTruck(p, X + Math.round(L * f), wy, wr);
+        // The coupler across the gap.
+        const cy = sill - 1;
+        for (let x = X + L; x < X + L + gap; x++) {
+            p.tone(x, cy, 0.46, STEEL, 0.8);
+            p.tone(x, cy + 1, 0.22, STEEL, 0.8);
+        }
+        shadeBox(
+            p,
+            X + L + Math.floor(gap / 2) - 1,
+            cy - 1,
+            X + L + Math.floor(gap / 2) + 1,
+            cy + 2,
+            0.4,
+            STEEL,
+        );
+    }
+    track(p, s, rail);
+}
+
+/** A three-piece freight truck: two wheels, the cast side frame with its spring nest, the bolster. */
+function freightTruck(p: Painter, tx: number, wy: number, r: number): void {
+    const a = Math.round(r * 2.1);
+    wheel(p, tx - a, wy, r);
+    wheel(p, tx + a, wy, r);
+    const half = a + r * 0.35;
+    for (let x = Math.round(tx - half); x <= Math.round(tx + half); x++) {
+        const u = Math.abs(x - tx) / half;
+        // The cast frame: high over the springs in the middle, sloping down to the journals.
+        const yTop = Math.round(wy - r * 0.85 + (u > 0.5 ? ((u - 0.5) / 0.5) * r * 0.55 : 0));
+        const yBot = Math.round(wy + r * 0.3 - (u > 0.4 ? ((u - 0.4) / 0.6) * r * 0.55 : 0));
+        for (let y = yTop; y <= yBot; y++) {
+            const win = Math.abs(x - tx) < r * 0.7 && y > yTop + 1 && y < yBot - 1;
+            let t = y === yTop ? 0.58 : y === yBot ? 0.14 : 0.38;
+            if (win) t = (x - tx + 30) % 3 === 2 ? 0.08 : y % 2 ? 0.55 : 0.22; // springs
+            p.tone(x, y, t, STEEL, 0.85);
+        }
+    }
+    for (const jx of [tx - a, tx + a]) {
+        const k = Math.max(1, Math.round(r * 0.3));
+        shadeBox(p, jx - k, wy - k, jx + k + 1, wy + k, 0.46, STEEL, 0.85);
+    }
 }
 
 // ── Subway car ───────────────────────────────────────────────────────────────────────────────────
+/**
+ * A stainless subway car, side on, the kind the old yards painted end to end: a curved roof with
+ * its rain gutter, four door pairs, a band of windows (lit inside: the ceiling lights, seat backs,
+ * grab poles), a route bullet and a destination sign, fluted steel below the belt rail, car
+ * numbers, equipment boxes under the floor, two-wheel trucks, the gangway and coupler between cars.
+ */
 function subway(p: Painter, s: number, wear: number): void {
-    const { cols, rows } = p.m;
-    const H = clamp(Math.floor((rows - 12) / 1.125), 30, 120);
-    const wr = Math.max(2, Math.round(H / 16));
-    const top = Math.max(3, rows - H - 2 * wr - 9);
-    const bottom = top + H;
-    const L = Math.round(H * 3.4);
-    const period = L + 4;
-    const winTop = top + Math.round(H * 0.16);
-    const winBot = top + Math.round(H * 0.42);
-    const doorW = Math.max(6, Math.round(L * 0.075));
-    const doors = [0.2, 0.5, 0.8].map((f) => Math.round(L * f));
-    const winW = Math.max(5, Math.round(L * 0.07));
-    sky(p, s, top);
-    for (let y = top; y < bottom; y++)
-        for (let x = 0; x < cols; x++) {
-            const cx = x % period;
+    const { cols } = p.m;
+    const lay = layout(cols, p.m.rows, 5, 0.3, 0.05);
+    const { H, L, gap, top, rail } = lay;
+    const wr = Math.max(2, Math.round(H * 0.115));
+    const wy = rail - 1 - wr; // the treads sit on the rail
+    yard(p, s, top, top + Math.round(H * 0.75));
+    const roofH = Math.max(2, Math.round(H * 0.08));
+    const rc = Math.max(1, Math.round(H * 0.07));
+    const winTop = Math.max(roofH + 3, Math.round(H * 0.24));
+    const winBot = Math.max(winTop + 3, Math.round(H * 0.48));
+    const belt = Math.max(winBot + 1, Math.round(H * 0.54));
+    const floorY = Math.max(belt + 3, Math.round(H * 0.9));
+    const doorTop = roofH + Math.max(2, Math.round(H * 0.07));
+    const dw = Math.max(2, Math.round(L * 0.032));
+    const doors = [0.11, 0.37, 0.63, 0.89].map((f) => Math.round(L * f));
+    const ribP = H > 60 ? 3 : 2;
+    const ribs = ribP === 3 ? [0.64, 0.46, 0.3] : [0.6, 0.36];
+    // Columns: -1 steel, 0 glass, 1 window frame; and which door (index) a column is part of.
+    const win = new Int8Array(L).fill(-1);
+    const doorOf = new Int8Array(L).fill(-1);
+    doors.forEach((d, k) => {
+        for (let cx = d - dw - 1; cx <= d + dw; cx++) if (cx >= 0 && cx < L) doorOf[cx] = k;
+    });
+    const pillar = Math.max(2, Math.round(L * 0.014));
+    let b0 = 0;
+    for (let k = 0; k <= doors.length; k++) {
+        const b1 = k < doors.length ? doors[k]! - dw - 2 : L - 1;
+        const m = Math.max(
+            2,
+            Math.round((b1 - b0) * (k === 0 || k === doors.length ? 0.22 : 0.07)),
+        );
+        const n = b1 - b0 > L * 0.16 ? 2 : 1;
+        const ww = Math.floor((b1 - b0 - 2 * m - (n - 1) * pillar) / n);
+        for (let i = 0; i < (ww >= 3 ? n : 0); i++) {
+            const w0 = b0 + m + i * (ww + pillar);
+            for (let cx = w0; cx < w0 + ww; cx++) win[cx] = cx === w0 || cx === w0 + ww - 1 ? 1 : 0;
+        }
+        if (k < doors.length) b0 = doors[k]! + dw + 1;
+    }
+    const glass = (x: number, ry: number, y0: number, y1: number) => {
+        const f = (ry - y0) / Math.max(1, y1 - y0);
+        let t = 0.3 - f * 0.1;
+        if (f < 0.18)
+            t = 0.6; // the ceiling lights
+        else if (f > 0.7)
+            t = 0.1; // seat backs
+        else if (x % 9 === 4) t = 0.08; // grab poles
+        if ((((x - ry) % 21) + 21) % 21 < 2) t += 0.22; // glare off the glass
+        return t;
+    };
+    for (const X of cars(cols, lay)) {
+        const c = Math.round(X / (L + gap));
+        const cs = s + c * 101;
+        const steel = (x: number, y: number) => {
+            const cx = x - X;
             const ry = y - top;
-            if (cx >= L) {
-                // The gangway between cars.
-                if (ry > H * 0.1 && ry < H * 0.85) p.put(x, y, 2, SLOT.deep, SLOT.ink, 0.6);
-                continue;
-            }
-            // The roof's rounded corners.
-            if (ry < 2 && (cx < 2 - ry || cx >= L - 2 + ry)) continue;
-            const r = hash3(x, y, s);
-            const door = doors.find((d) => Math.abs(cx - d) < doorW);
-            let level = 1;
-            let dot: Slot = SLOT.faceLo;
-            let base: Slot = SLOT.body;
-            let tooth = 1;
-            if (ry < 2) [level, dot] = [2, SLOT.line];
-            else if (door !== undefined) {
-                const dx = cx - door;
-                if (dx === 0)
-                    [level, dot, base] = [4, SLOT.ink, SLOT.ink]; // the doors' seam
-                else if (Math.abs(dx) === doorW - 1) [level, dot] = [3, SLOT.line];
-                else if (y >= winTop && y < winBot && Math.abs(dx) > 1 && Math.abs(dx) < doorW - 2)
-                    [level, dot, base] = [
-                        (x - y) % 11 === 0 ? 2 : 4,
-                        (x - y) % 11 === 0 ? SLOT.glint : SLOT.deep,
-                        SLOT.ink,
-                    ];
-            } else if (y >= winTop && y < winBot) {
-                const wx = cx % (winW + 3);
-                if (wx === 0 || wx === winW + 1 || y === winTop || y === winBot - 1)
-                    [level, dot] = [3, SLOT.line];
-                else if (wx <= winW) {
-                    // Glass: dark, with a diagonal reflection.
-                    const glint = (x - y) % 13 === 0;
-                    [level, dot, base] = [glint ? 2 : 4, glint ? SLOT.glint : SLOT.deep, SLOT.ink];
+            if (ry < roofH) return 0.5 + 0.32 * (1 - ry / roofH);
+            if (ry === roofH) return 0.78;
+            if (ry === roofH + 1) return 0.22;
+            if (ry === belt) return 0.76;
+            if (ry === belt + 1) return 0.24;
+            if (ry > belt + 1 && ry < floorY)
+                return ribs[cx % ribP]! - (0.1 * (ry - belt)) / (floorY - belt);
+            if (ry === floorY) return 0.7;
+            if (ry > floorY)
+                return cx % Math.round(L / 8) === 0
+                    ? 0.14
+                    : 0.3 - (0.1 * (ry - floorY)) / (H - floorY);
+            return 0.52 + (noise(x, y, 7, cs) - 0.5) * 0.08;
+        };
+        for (let ry = 0; ry < H; ry++)
+            for (let cx = 0; cx < L; cx++) {
+                const x = X + cx;
+                if (x < 0 || x >= cols) continue;
+                const y = top + ry;
+                // The roof's rounded corners, and the bottom's.
+                if (ry < rc && (cx < rc || cx >= L - rc)) {
+                    const dx = cx < rc ? rc - cx - 0.5 : cx - (L - rc) + 0.5;
+                    if (Math.hypot(dx, rc - ry - 0.5) > rc) continue;
                 }
-            } else if (y >= winBot) {
-                // Fluted stainless below the windows: ribs catch the light every other cell.
-                [level, dot] = cx % 2 ? [1, SLOT.glint] : [2, SLOT.faceLo];
-            } else if (r < 0.05) [level, dot] = [2, SLOT.faceLo];
-            // Grime builds up toward the bottom.
-            if (
-                wear &&
-                door === undefined &&
-                y >= winBot &&
-                hash3(x, y, s + 30) < ((y - winBot) / (bottom - winBot)) * 0.35 * wear
-            )
-                [level, dot, tooth] = [2, SLOT.deep, 0.9];
-            p.put(x, y, level, dot, base, tooth);
+                if (ry === H - 1 && (cx === 0 || cx === L - 1)) continue;
+                let t = steel(x, y);
+                let tooth = 0.97;
+                const dk = doorOf[cx]!;
+                if (dk >= 0 && ry >= doorTop && ry < floorY) {
+                    const dx = cx - doors[dk]!;
+                    const lx = dx < 0 ? dx + dw : dx;
+                    if (dx === -dw - 1 || dx === dw)
+                        [t, tooth] = [0.1, 0.5]; // the door frame's gap
+                    else if (dx === -1 || dx === 0)
+                        [t, tooth] = [0.08, 0.6]; // rubber edges
+                    else if (ry >= winTop && ry < belt - 1 && lx >= 1 && lx < dw - 1)
+                        t =
+                            ry === winTop || ry === belt - 2
+                                ? 0.06
+                                : glass(x, ry, winTop, belt - 2);
+                    else t = 0.46 + (lx === 0 ? 0.1 : 0);
+                    if (ry === doorTop) t = 0.12;
+                } else if (ry >= winTop && ry < winBot && win[cx]! >= 0) {
+                    const edgeRow = ry === winTop || ry === winBot - 1;
+                    const corner = edgeRow && win[cx] === 1;
+                    if (corner) t = steel(x, y);
+                    else if (edgeRow || win[cx] === 1) [t, tooth] = [0.06, 0.6];
+                    else [t, tooth] = [glass(x, ry, winTop, winBot - 1), 0.9];
+                }
+                if (cx === 0 || cx === L - 1) t *= 0.6;
+                // Grime, worse toward the bottom; old buffed tags.
+                if (
+                    wear &&
+                    ry > belt &&
+                    hash3(x, y, cs + 30) < ((ry - belt) / (H - belt)) * 0.3 * wear
+                )
+                    t -= 0.14;
+                p.tone(x, y, t, STEEL, tooth);
+            }
+        if (wear)
+            ghosts(p, cs, X + 2, X + L - 2, top + belt + 2, top + floorY, 4 * wear, steel, STEEL);
+        // Route bullet and the destination sign on the letterboard, car numbers below the belt.
+        const signY0 = top + roofH + 2;
+        const signY1 = top + winTop - 1;
+        const rb = Math.floor((signY1 - signY0) / 2);
+        if (rb >= 1)
+            for (const k of [1, 3]) {
+                const bx = X + doors[k - 1]! + dw + 3 + rb;
+                const by = signY0 + rb;
+                for (let dy = -rb; dy <= rb; dy++)
+                    for (let dx = -rb; dx <= rb; dx++)
+                        if (Math.hypot(dx, dy) <= rb + 0.3)
+                            p.put(bx + dx, by + dy, 4, SLOT.water, SLOT.water, 0.9);
+                if (rb >= 3)
+                    p.text(
+                        bx - 1,
+                        by - 2,
+                        'ABCDEFGJLMNQRZ1234567'[Math.floor(hash3(c, 0, s + 72) * 21)]!,
+                        SLOT.ink,
+                    );
+                const sx0 = bx + rb + 2;
+                const sx1 = Math.min(X + doors[k]! - dw - 3, sx0 + Math.round(L * 0.09));
+                for (let y = by - Math.max(0, rb - 1); y <= by + Math.max(0, rb - 1); y++)
+                    for (let x = sx0; x < sx1; x++)
+                        p.put(
+                            x,
+                            y,
+                            (y - by) % 2 === 0 && hash3(x, y, s + 73) < 0.7 ? 3 : 1,
+                            SLOT.glint,
+                            SLOT.ink,
+                            0.9,
+                        );
+            }
+        if (H >= 34) {
+            const num = String(1000 + Math.floor(hash3(c, 1, s + 72) * 8999));
+            const ny = top + belt + 3;
+            p.text(X + 3, ny, num, SLOT.ink);
+            p.text(X + L - 3 - 15, ny, num, SLOT.ink);
         }
-    // Scratched windows.
-    if (wear)
-        for (let k = 0; k < Math.floor((cols * 0.05 + 2) * wear); k++) {
-            const rand = rng(Math.floor(hash3(k, 0, s + 31) * 2 ** 32));
-            let x = Math.floor(rand() * cols);
-            let y = winTop + 1 + Math.floor(rand() * (winBot - winTop - 2));
-            for (
-                let i = 0;
-                i < 4 + rand() * 6 && y < winBot - 1;
-                i++, x++, y += rand() < 0.4 ? 1 : 0
-            )
-                if (p.m.base[y * cols + x] === SLOT.ink) p.put(x, y, 1, SLOT.glint, SLOT.ink, 1);
+        // Scratched windows.
+        if (wear)
+            for (let k = 0; k < 6 * wear; k++) {
+                const rand = rng(Math.floor(hash3(c, k, s + 31) * 2 ** 32));
+                let x = X + Math.floor(rand() * L);
+                let y = top + winTop + 1 + Math.floor(rand() * (winBot - winTop - 2));
+                for (let i = 0; i < 3 + rand() * 6; i++, x++, y += rand() < 0.4 ? 1 : 0)
+                    if (win[x - X] === 0 && y < top + winBot - 1)
+                        p.put(x, y, 1, SLOT.glint, SLOT.ink, 0.9);
+            }
+        // Under the floor: equipment boxes between the trucks.
+        let ex = X + Math.round(L * 0.25);
+        for (let k = 0; ex < X + L * 0.75; k++) {
+            const w = 4 + Math.floor(hash3(c, k, s + 74) * 10);
+            const h = Math.max(1, Math.round(H * (0.06 + 0.1 * hash3(c, k, s + 75))));
+            shadeBox(
+                p,
+                ex,
+                top + H,
+                Math.min(ex + w, Math.round(X + L * 0.75)),
+                top + H + h,
+                0.2,
+                STEEL,
+                0.8,
+            );
+            ex += w + 1 + Math.floor(hash3(c, k, s + 76) * 3);
         }
-    p.box(0, bottom, cols, bottom + 3, 3, SLOT.deep, SLOT.ink, 0.7);
-    for (let c = 0; c * period < cols; c++)
-        for (const f of [0.12, 0.88]) {
-            const tx = c * period + Math.round(L * f);
-            wheel(p, tx - wr * 2, bottom + 2 + wr, wr);
-            wheel(p, tx + wr * 2, bottom + 2 + wr, wr);
+        for (const f of [0.14, 0.86]) subwayTruck(p, X + Math.round(L * f), wy, wr, top + H);
+        // Between cars: the gangway's bellows, safety chains, the coupler.
+        for (let x = X + L; x < X + L + gap; x++) {
+            if (x < 0 || x >= cols) continue;
+            for (let ry = roofH + 1; ry < floorY; ry++)
+                p.tone(x, top + ry, x % 2 ? 0.14 : 0.07, STEEL, 0.7);
+            for (const cyy of [belt - 2, belt + 2])
+                p.put(x, top + cyy + ((x - X - L) % 2), 2, SLOT.glint, SLOT.bg, 0.8);
+            p.tone(x, top + floorY + 2, 0.46, STEEL, 0.8);
+            p.tone(x, top + floorY + 3, 0.2, STEEL, 0.8);
         }
-    track(p, s, bottom + wr * 2 + 3);
+    }
+    track(p, s, rail);
+}
+
+/** A subway truck: two wheels, the side frame over the axle boxes, coil springs, the bolster. */
+function subwayTruck(p: Painter, tx: number, wy: number, r: number, floor: number): void {
+    const a = Math.round(r * 2.3);
+    wheel(p, tx - a, wy, r);
+    wheel(p, tx + a, wy, r);
+    // The side frame runs between the axle boxes, so the wheels show above and below it.
+    const fy0 = Math.round(wy - r * 0.5);
+    const fy1 = Math.round(wy - r * 0.05);
+    shadeBox(p, tx - a, fy0, tx + a + 1, fy1 + 1, 0.36, STEEL, 0.85);
+    for (const jx of [tx - a, tx + a]) {
+        const k = Math.max(1, Math.round(r * 0.3));
+        shadeBox(p, jx - k, wy - k, jx + k + 1, wy + k + 1, 0.46, STEEL, 0.85);
+    }
+    // Springs and the bolster up to the car floor.
+    const bw = Math.max(1, Math.round(r * 0.7));
+    for (let y = floor; y < fy0; y++)
+        for (let x = tx - bw; x <= tx + bw; x++)
+            p.tone(x, y, (y - floor) % 2 ? 0.2 : 0.55, STEEL, 0.85);
 }
 
 // ── Storm channel ────────────────────────────────────────────────────────────────────────────────
