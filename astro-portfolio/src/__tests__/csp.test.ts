@@ -15,6 +15,13 @@ describe('content security policy (R69)', () => {
         expect(styles).toEqual([hashOf('p{}'), hashOf('q{}')]);
     });
 
+    test('end tags close the way the HTML parser closes them', () => {
+        const html = page('<script>a()</script ><SCRIPT>b()</SCRIPT foo><style>p{}</style\t>');
+        const { scripts, styles } = inlineHashes(html);
+        expect(scripts).toEqual([hashOf('a()'), hashOf('b()')]);
+        expect(styles).toEqual([hashOf('p{}')]);
+    });
+
     test('hashOf matches the browser’s base64 sha256 source', () => {
         // echo -n "alert(1)" | openssl dgst -sha256 -binary | base64
         expect(hashOf('alert(1)')).toBe("'sha256-bhHHL3z2vDgxUt0W3dWQOrprscmda2Y5pLsLg4GF+pI='");

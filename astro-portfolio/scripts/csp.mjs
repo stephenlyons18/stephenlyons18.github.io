@@ -34,18 +34,23 @@ const RUNNABLE = new Set(['', 'text/javascript', 'module', 'application/javascri
 export const hashOf = (text) =>
     `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
 
-/** Hashes of the page's inline scripts (that run) and inline <style> elements, deduplicated. */
+/**
+ * Hashes of the page's inline scripts (that run) and inline <style> elements, deduplicated. An end
+ * tag closes the element the way the HTML parser does: any case, with or without trailing space or
+ * attributes (`</script >`, `</SCRIPT foo>`).
+ */
 export function inlineHashes(html) {
     const scripts = new Set();
     const styles = new Set();
-    for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)) {
         const attrs = m[1];
         if (/\ssrc\s*=/i.test(attrs)) continue;
         const type = (/\stype\s*=\s*["']?([^"'\s>]+)/i.exec(attrs)?.[1] ?? '').toLowerCase();
         if (!RUNNABLE.has(type)) continue;
         scripts.add(hashOf(m[2]));
     }
-    for (const m of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) styles.add(hashOf(m[1]));
+    for (const m of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\b[^>]*>/gi))
+        styles.add(hashOf(m[1]));
     return { scripts: [...scripts], styles: [...styles] };
 }
 
