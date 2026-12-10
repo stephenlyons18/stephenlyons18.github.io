@@ -137,6 +137,7 @@ pnpm preview        # serve dist/
   focus), `urls` (clean directory URLs, nested 404), `wall` (pieces never over content, spray once), `motion`
   (tilt, draggable art), `accessibility-menu`, `headings` (style/colour switching, both styles fit and pass axe),
   `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
+  `resilience` (storage blocked: no errors, nav, menus, terminal and paint still work),
   `budget` (bytes per page by kind vs `e2e/budget.json`, plus LCP/CLS/blocking time on a throttled phone) and
   `perf` (scroll frame timing, composited layers at rest).
   - The last two run after the functional tests, in the `budget-*` and then `perf-*` projects, so they measure
@@ -180,6 +181,9 @@ pnpm preview        # serve dist/
     - No `backdrop-filter` or full-screen fixed overlays.
     - Scroll-linked UI uses CSS scroll-driven animations. Write `animation-timeline` in its own rule: the CSS
       minifier folds it into the `animation` shorthand, which browsers reject.
+  - **Storage never throws (R81).** Read and write localStorage/sessionStorage only through
+    `src/scripts/storage.ts` (`readStore`/`writeStore`): with site data blocked, even touching `localStorage`
+    throws. `site.ts` starts each feature in its own try, so one failure can't stop the rest.
   `terminal.ts` exposes `window.openTerminal` and `window.runInElement` (the hero terminal reuses the same
   command engine). New commands go in `terminal.ts` only.
 - **React islands** only where interaction warrants it: `SkillGraph.tsx` (about, `client:visible`) is the

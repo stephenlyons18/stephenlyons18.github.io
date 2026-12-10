@@ -6,6 +6,7 @@ import projects from '../data/projects';
 import { jobs } from '../data/experience';
 import { CATEGORY_META, skills, type SkillCategory } from '../data/skills';
 import { EMAIL, ROUTES } from '../data/site';
+import { writeStore } from './storage';
 import {
     DEFAULT_THEME,
     DEFAULT_TITLE_STYLE,
@@ -614,11 +615,7 @@ function cmdTheme(args: string[], outputEl: HTMLElement, onDone?: () => void): v
     if (t.id === DEFAULT_THEME) document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', t.id);
     appendLine(outputEl, `Theme switched to ${t.label}.`, 'accent');
-    try {
-        localStorage.setItem(THEME_KEY, t.id);
-    } catch {
-        /* noop */
-    }
+    writeStore('local', THEME_KEY, t.id);
     onDone?.();
 }
 
@@ -645,12 +642,7 @@ function cmdStyle(args: string[], outputEl: HTMLElement, onDone?: () => void): v
     else root.removeAttribute('data-title-style');
     const label = TITLE_STYLES.find((st) => st.id === s)!.label;
     appendLine(outputEl, `Headings now in ${label}.`, 'accent');
-    try {
-        if (s === 'wild') localStorage.setItem(TITLE_STYLE_KEY, 'wild');
-        else localStorage.removeItem(TITLE_STYLE_KEY);
-    } catch {
-        /* noop */
-    }
+    writeStore('local', TITLE_STYLE_KEY, s === 'wild' ? 'wild' : null);
     onDone?.();
 }
 
