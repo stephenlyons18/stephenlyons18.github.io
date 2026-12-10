@@ -40,6 +40,9 @@ import {
     COVER_GAIN,
     capDist,
     capFlow,
+    chillAfter,
+    pressure,
+    sputter,
     TL,
     TR,
     cssToHex,
@@ -277,13 +280,28 @@ const toCell = (cx: number, cy: number): [number, number] => [
 /** The spray radius in cells for the current cap and width. */
 const radius = () => capRadius(settings.cap, settings.size);
 
+// ── Can pressure (R94): a long spray cools the can; it recovers while the button is up ───────────
+let chill = 0;
+let chillT = 0;
+let coldTold = false;
+function cool(now: number, spraying: boolean): void {
+    chill = chillAfter(chill, Math.max(0, now - chillT), spraying);
+    chillT = now;
+    if (spraying && !coldTold && pressure(chill) < 0.8) {
+        coldTold = true;
+        say('The can is getting cold: let go for a moment and it warms back up.');
+    }
+}
+
 function sprayAt(cx: number, cy: number, dt: number, now: number, color: number): void {
     const cap = CAP_PROFILES[settings.cap];
     const far = farOf(settings.size);
     const r = radius();
     // Thin caps lay more paint per cell, wide ones (held farther) less; a pen's pressure opens the
-    // valve.
-    const press = stroke?.pressure ?? 1;
+    // valve, and a cold can (R94) has less to give and sputters. The block pen isn't a spray.
+    const can = cap.pen ? 1 : pressure(chill);
+    const sp = cap.pen ? 0 : sputter(can);
+    const press = (stroke?.pressure ?? 1) * can;
     const { cover: kc, wet: kw } = capFlow(r, cap);
     const th = threshold();
     const x0 = Math.floor(cx);
@@ -293,6 +311,11 @@ function sprayAt(cx: number, cy: number, dt: number, now: number, color: number)
         r,
         rnd,
         (dx, dy, w) => {
+            // Sputter: droplets drop out of the pass, and now and then come out as a heavy spit.
+            if (sp && rnd() < sp) {
+                if (rnd() > 0.12) return;
+                w *= 3;
+            }
             const x = x0 + dx;
             const y = y0 + dy;
             const flow = cap.flow * press * dt * w;
@@ -321,6 +344,7 @@ function sprayAt(cx: number, cy: number, dt: number, now: number, color: number)
 function sprayFrame(dt: number, now: number): void {
     const s = stroke!;
     s.sprayed = true;
+    cool(now, true);
     const color = surface.colorIndex(colorHex);
     const path = [s.x, s.y, ...s.pts];
     s.pts.length = 0;
@@ -417,6 +441,8 @@ function onDown(e: PointerEvent): void {
             sprayed: false,
         };
         ring.classList.add('is-spraying');
+        // The can warmed up while the button was up.
+        cool(performance.now() / 1000, false);
         if (e.pointerType !== 'touch') showTip();
         wake();
     } else {
@@ -655,12 +681,6 @@ function syncMenu(): void {
             : r.value === settings.color;
     for (const r of radios('paint-cap')) r.checked = r.value === settings.cap;
     if (capHint) capHint.textContent = CAPS.find((c) => c.id === settings.cap)!.desc;
-    for (const r of radios('paint-flow'))
-        r.addEventListener('change', () => {
-            if (r.checked && FLOWS.some((f) => f.id === r.value)) settings.flow = r.value as FlowId;
-            drips.viscosity = viscosity();
-            apply();
-        });
     for (const r of radios('paint-drips')) r.checked = r.value === settings.drips;
     for (const r of radios('paint-flow')) r.checked = r.value === settings.flow;
     if (wheel) wheel.value = customHex;
@@ -716,6 +736,14 @@ for (const r of radios('paint-cap'))
 for (const r of radios('paint-drips'))
     r.addEventListener('change', () => {
         if (r.checked && DRIPS.some((d) => d.id === r.value)) settings.drips = r.value as DripsId;
+        apply();
+    });
+// Bound once (R94: these used to be added inside syncMenu, so every menu sync added another set,
+// and each change ran apply() once per set: doubling with every Flow change).
+for (const r of radios('paint-flow'))
+    r.addEventListener('change', () => {
+        if (r.checked && FLOWS.some((f) => f.id === r.value)) settings.flow = r.value as FlowId;
+        drips.viscosity = viscosity();
         apply();
     });
 sizeInput?.addEventListener('input', () => setSize(Number(sizeInput.value)));
@@ -1009,6 +1037,9 @@ window.slPaint = {
         if (!board) setOn(v ?? !on);
     },
     board: (o) => (o ? enterBoard(o) : exitBoard()),
+    texture: (t) => {
+        if (board) surface.texture = t;
+    },
     drawPaint,
     clear: clearPaint,
 };

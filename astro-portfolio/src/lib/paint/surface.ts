@@ -88,6 +88,26 @@ export type DrawCell = (
     underColor: number,
 ) => void;
 
+/**
+ * What the paint lands on (canvas mode, R94): how much of a coat sticks per cell (`tooth`, 0–255;
+ * recessed mortar, pits, cracks and grooves take less, water none), how much of the wet load the
+ * surface soaks up (`absorb`, 0–1; porous masonry drinks paint, so it drips less), and how fast runs
+ * go on it (`speed`: slip × slope). No texture: a smooth wall that soaks nothing (the page).
+ */
+export interface Texture {
+    cols: number;
+    rows: number;
+    tooth: Uint8Array;
+    absorb: number;
+    speed: number;
+}
+
+/** A cell's tooth, 0–1 (1 off the texture, or with none). */
+export function toothAt(t: Texture | null, x: number, y: number): number {
+    if (!t || x < 0 || y < 0 || x >= t.cols || y >= t.rows) return 1;
+    return t.tooth[y * t.cols + x]! / 255;
+}
+
 /** How much of unkept paint still shows at `age` seconds (1 → 0). */
 export const fadeAt = (age: number) => (age < HOLD ? 1 : Math.max(0, 1 - (age - HOLD) / FADE));
 
@@ -97,6 +117,8 @@ export class Surface {
     readonly palette: string[] = [''];
     /** Unkept paint fades; kept paint stays. */
     fading = true;
+    /** The surface under the paint (canvas mode); null is the page's smooth wall. */
+    texture: Texture | null = null;
     constructor(
         public cols: number,
         public rows: number,
@@ -128,6 +150,14 @@ export class Surface {
      */
     deposit(x: number, y: number, cover: number, wet: number, color: number, now: number): number {
         if (!this.inside(x, y)) return 0;
+        const t = this.texture;
+        if (t) {
+            // Spray that doesn't reach a recess doesn't land; what lands, a porous wall drinks.
+            const k = toothAt(t, x, y);
+            if (!k) return this.wetAt(x, y, now);
+            cover *= k;
+            wet *= k * (1 - t.absorb);
+        }
         const c = this.chunk(y, true)!;
         const ly = y - c.index * CHUNK_ROWS;
         const i = ly * this.cols + x;
@@ -362,6 +392,14 @@ export class Surface {
 
     /** Paint back what `serialize` wrote, `scale` = old cell size ÷ new (a different screen). */
     load(palette: string[], data: Uint8Array, now: number, scale = 1): void {
+        // Kept shades go back as they were: the texture already shaped them when they were sprayed.
+        const texture = this.texture;
+        this.texture = null;
+        this.loadCells(palette, data, now, scale);
+        this.texture = texture;
+    }
+
+    private loadCells(palette: string[], data: Uint8Array, now: number, scale: number): void {
         const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
         for (let o = 0; o + CELL_BYTES <= data.length; o += CELL_BYTES) {
             const hex = palette[v.getUint8(o + 5)];
