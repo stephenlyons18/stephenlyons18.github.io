@@ -2,6 +2,12 @@
  * Site identity and routes: the single source for canonical URLs, Open Graph, JSON-LD, the
  * sitemap, robots.txt and llms.txt. Pages pass their own title/description to BaseLayout.
  */
+/**
+ * The public contact address (R68): the contact page, the about page and the terminal. Its own export
+ * so the terminal bundle takes just this string, not the whole SITE object.
+ */
+export const EMAIL = 'hello@stephenlyons.dev';
+
 export const SITE = {
     url: 'https://stephenlyons.dev',
     name: 'Stephen Lyons',
@@ -9,6 +15,7 @@ export const SITE = {
     jobTitle: 'Cybersecurity Engineer',
     worksFor: 'Yamaha Motor Corporation',
     location: 'Southern California',
+    email: EMAIL,
     summary:
         'Cybersecurity Engineer at Yamaha Motor Corporation: DevSecOps, cloud security, SIEM engineering, endpoint protection and incident response.',
     sameAs: ['https://github.com/stephenlyons18', 'https://linkedin.com/in/stephen-lyons'],

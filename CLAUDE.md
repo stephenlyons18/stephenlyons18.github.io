@@ -34,7 +34,7 @@ hand-offs. The board and PRs are the coordination layer.
   run `gh workflow run ci.yml --ref <head-branch>` to put the check on its head commit.
 - `dev`: integration. Default base for normal work.
 - `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **No epic is open now**: the
-  last one, `epic/polish` (R18–R46), merged into `dev` in #54. While an epic exists, work-item branches are cut from
+  last one, `epic/hardening` (R68–R71), merged into `dev` in #110. While an epic exists, work-item branches are cut from
   it and PR into it. When the epic is done, it PRs into `dev` as one grouped PR (that's where the user signs off),
   and the branch is deleted after merge. With no epic open, items branch from and PR into `dev`.
 - Archive and media branches are never merged: `archive/old-html` (the pre-Astro site), `pr-media` (PR screenshots).
@@ -56,7 +56,8 @@ The repo is **public**, so development is not tracked in public issues. Instead:
 - **A finding that is still exploitable or still exposed** (a live secret, an open misconfiguration) starts as a
   private board draft, not a public issue, so the issue doesn't advertise it. Open the issue once it's fixed, if
   at all, and keep secret values, key hashes and exact locations out of every card, PR and issue.
-- Dependabot PRs land on the board by themselves. Supersede them with a real upgrade PR and close them with a comment.
+- Dependabot PRs land on the board by themselves. `.github/dependabot.yml` asks for security updates only, grouped
+  per ecosystem (version updates are off). Supersede them with a real upgrade PR and close them with a comment.
 
 | Column      | Means                                                                              |
 | ----------- | ---------------------------------------------------------------------------------- |
@@ -112,7 +113,7 @@ All of these are cheap, so run them. Don't hand back unverified work.
 ```bash
 pnpm install --frozen-lockfile  # ~5s
 pnpm test           # Vitest unit tests, <1s. Data integrity + build-time art generators.
-pnpm build          # ~4s. esbuild scripts → astro build → postbuild.mjs (path relativisation)
+pnpm build          # ~4s. esbuild scripts → astro build → postbuild.mjs (relative paths, CSP meta)
 pnpm e2e            # Playwright vs the built site, 3 device projects (desktop/laptop/mobile). Build first.
 pnpm format         # Prettier (config: .prettierrc.json). CI runs format:check.
 pnpm shots          # full-page screenshots of every page + interaction videos, 3 devices → test-results/
@@ -206,6 +207,11 @@ pnpm preview        # serve dist/
 - `scripts/postbuild.mjs` rewrites absolute URLs in `dist/*.html` to relative ones, and links pages by their
   **directory URL** (`../about/`), so the address bar never shows `index.html`. It finds routes on disk; a new page
   needs only its `ROUTES` entry (nav, terminal `cd`, sitemap and llms.txt read it).
+- **Content-Security-Policy (R69)** is a `<meta>` tag (GitHub Pages can't send headers) that `postbuild.mjs` adds last,
+  from `scripts/csp.mjs`: the policy plus a sha256 for each inline `<script>` and `<style>` the page ships, so an
+  injected script never runs. It isn't Astro's `security.csp`, which hashes before postbuild edits inline styles.
+  New inline code is hashed for you; a new third-party origin (script, image, connect) needs a `POLICY` entry.
+  `smoke.spec` fails on any violation, and checks that an injected script is blocked.
 - **`.nojekyll` must reach the `build` branch**, or GitHub Pages strips `_astro/` (all CSS/JS). `deploy.yml`
   enforces it; never remove that check or `include-hidden-files: true`.
 
@@ -278,7 +284,8 @@ after a force-push. Check commit messages and bodies **before** the first push o
 - **A05 Misconfiguration / A08 Integrity:** least-privilege workflow tokens, SHA-pinned actions, no `${{ }}` in
   `run:`, no third-party runtime scripts or CDN CSS (fonts are self-hosted). The one exception is the
   Cloudflare Web Analytics tag (end of `BaseLayout`), kept verbatim as Cloudflare gives it and built only by
-  `deploy.yml` (`CF_ANALYTICS=1`), so local builds, dev, e2e and PR CI never load it.
+  `deploy.yml` (`CF_ANALYTICS=1`), so local builds, dev, e2e and PR CI never load it. The CSP
+  (`scripts/csp.mjs`) allows only that beacon's two origins beyond `'self'`; keep it that way.
 - **A06 Vulnerable components:** `pnpm audit --audit-level high` before every PR. New advisories become a
   `security` issue on the board.
 - **A02/A09:** no secrets in the repo (TruffleHog scans history), no `console.log` of anything sensitive in

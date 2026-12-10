@@ -237,8 +237,22 @@ the visitor puts it there.
   kit, menus and text fields the normal cursor comes back.
 - **Look:** cells are square (~6px, snapped so a dither dot is whole device pixels), each a 2 × 2 dither of the
   wall's ramp: `░` `▒` `▓` `█` as 1–4 dots. Spray builds up by time, not distance: a quick pass leaves a `░▒`
-  speckle, a slow one a solid coat. Caps: **Soft** (round, dithered edge), **Fat** (even, short fade), **Skinny**
-  (tight line), **Splatter** (flecks), **Block** (a square pixel pen that lays `█` at once, for pixel letters).
+  speckle, a slow one a solid coat.
+- **Layers (R75, user direction 2026-12-10):** paint over paint always shows on top. A new colour builds from `░`
+  over the old; the old shows only through the dots the new coat hasn't reached, in the complementary dither order,
+  so two half coats read as a mix and a solid coat covers. Kept paint keeps both layers.
+- **Caps (R76, user direction 2026-12-10)**, after the common cap styles. Caps are named by style only: never a
+  brand or product name, here, in the code or in the menu. One centimetre of real line is one cell of radius:
+  **Needle** 0.4–1.5 cm (hard 1-cell line), **Skinny** 1–4 cm (crisp outline line), **Soft** 3–10 cm (soft edge),
+  **Fat** 2–6 cm (even, clean edge), **Jumbo** 5–24 cm (huge output, misty overspray), **Chisel** 1.5–8 cm (a
+  flat slot on the `/` diagonal: thick or thin with the stroke), **Splatter** (flecks) and
+  **Block** (the square pixel pen that lays `█` at once, for pixel letters).
+  - **Width** is a 1–10 step through the cap's own range, read out as the line it makes ("4 cm line"). It acts like
+    distance from the wall: paint per cell goes as 1/width (a stroke's coat is output ÷ width × speed), so a thin cap
+    lays a solid line, and the same cap held wider is lighter and mists a little past its ring. The wet load (what
+    drips) grows only as √ of that, so a needle covers at a normal speed but runs only if you linger.
+  - Pen pressure scales the flow. The cursor ring follows the cap's real shape (round, square or chisel).
+  - Menu icons are a short stroke sprayed with each cap at build time, in dither dots, coloured by the paint.
 - **Colour:** the theme's own tokens by default (`--title-hi` first, then the title ramp, accent, cut, white, ink),
   so paint follows the colour theme; a colour wheel or hex sets a custom one. Paint already on the wall keeps its
   colour when the theme changes.
@@ -252,7 +266,13 @@ the visitor puts it there.
     and longer, faster, fatter ones: about 4–20 cells for a 1s hold, ~30 for 2s, ~65 for 4s.
   - Head speed ≈ K·(paint − pin)^⅔, capped at ~130px/s, eased (no jumps), slowed by smooth wall roughness at
     "catches" without stopping; every row of stem costs paint; below the pin it creeps to a stop.
-  - A 1-cell stem ending in the site's teardrop bead (`▗█▖` / `▟█▙` / `▜█▛`), sized by the paint left.
+  - The stem ends in the site's teardrop bead (`▗█▖` / `▟█▙` / `▜█▛`), sized by the paint left.
+  - **Drips v2 (R77, user direction 2026-12-10):** runs **taper** with the paint they carry: a fat run leaves a
+    1½-cell stem, then one cell, then a one-dot thread (cheaper per row, so tails run on) before the bead. A run
+    through **wet paint** takes some along (it grows) and slides faster than over dry wall, which catches it. Drips
+    run in their own colour, over other paint (layers). **Flow** sets the viscosity: **Thick** (creeps, stops short),
+    **Normal**, **Thin** (faster, further). The menu's test patch holds the can at three points and runs the drips to
+    rest, so Drips and Flow show what they do before you paint.
 - **Touch:** scrolling never paints. In paint mode one finger sprays and two fingers scroll.
 - **Exceptions (user OK, 2026-10-30):** paint may sit over body copy and controls (the visitor painted it; it fades
   by default and Clear wipes it). Its rAF loop is allowed only while a can is held, a drip runs or paint fades, and

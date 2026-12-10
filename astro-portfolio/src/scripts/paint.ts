@@ -22,9 +22,14 @@ import {
     PAINT_TIP_KEY,
     PAINT_TOKENS,
     SIZE,
+    capRadius,
+    farOf,
     readSettings,
+    widthLabel,
     type CapId,
     type DripsId,
+    FLOWS,
+    type FlowId,
 } from '../data/paint';
 import { rng } from '../lib/ansi/grid';
 import { Drips } from '../lib/paint/drips';
@@ -33,6 +38,8 @@ import {
     BR,
     CAP_PROFILES,
     COVER_GAIN,
+    capDist,
+    capFlow,
     TL,
     TR,
     cssToHex,
@@ -40,7 +47,7 @@ import {
     normalizeHex,
     stamp,
 } from '../lib/paint/spray';
-import { CHUNK_ROWS, Surface, type Chunk } from '../lib/paint/surface';
+import { CELL_BYTES, CHUNK_ROWS, Surface, type Chunk } from '../lib/paint/surface';
 
 declare global {
     interface Window {
@@ -91,6 +98,9 @@ function resolveColor(): void {
 let layer: HTMLDivElement | null = null;
 let surface = new Surface(0, 0);
 let drips = new Drips(surface);
+/** The Flow option's viscosity, for every Drips the page makes. */
+const viscosity = () => FLOWS.find((f) => f.id === settings.flow)!;
+drips.viscosity = viscosity();
 surface.fading = !settings.keep;
 /** CSS px per cell (two dither dots), snapped so a dot is whole device pixels. */
 let cell = 6;
@@ -148,6 +158,7 @@ function measure(): void {
     surface = new Surface(cols, rows);
     surface.fading = fading;
     drips = new Drips(surface);
+    drips.viscosity = viscosity();
     if (had) surface.load(had.palette, had.data, now, scale);
     wake();
 }
@@ -189,14 +200,24 @@ function pixelOf(i: number): number {
     return pixels[i]!;
 }
 
-function drawCell(c: Chunk, x: number, y: number, mask: number, color: number): void {
+function drawCell(
+    c: Chunk,
+    x: number,
+    y: number,
+    mask: number,
+    color: number,
+    under: number,
+    underColor: number,
+): void {
     const t = tileFor(c);
     const p = mask ? pixelOf(color) : 0;
+    const u = under ? pixelOf(underColor) : 0;
     const o = y * 2 * t.w + x * 2;
-    t.px[o] = mask & TL ? p : 0;
-    t.px[o + 1] = mask & TR ? p : 0;
-    t.px[o + t.w] = mask & BL ? p : 0;
-    t.px[o + t.w + 1] = mask & BR ? p : 0;
+    // Top coat dots, then the under layer through the gaps (the two masks never overlap).
+    t.px[o] = mask & TL ? p : under & TL ? u : 0;
+    t.px[o + 1] = mask & TR ? p : under & TR ? u : 0;
+    t.px[o + t.w] = mask & BL ? p : under & BL ? u : 0;
+    t.px[o + t.w + 1] = mask & BR ? p : under & BR ? u : 0;
     if (x * 2 < t.x0) t.x0 = x * 2;
     if (x * 2 + 1 > t.x1) t.x1 = x * 2 + 1;
     if (y * 2 < t.y0) t.y0 = y * 2;
@@ -237,6 +258,8 @@ interface Stroke {
     x: number;
     y: number;
     pts: number[];
+    /** A pen's flow from its pressure (0.25–1.75); 1 for mouse and touch. */
+    pressure: number;
     /** Has a frame sprayed it yet? */
     sprayed: boolean;
 }
@@ -248,21 +271,43 @@ const toCell = (cx: number, cy: number): [number, number] => [
     (cy + window.scrollY - layerY) / cell,
 ];
 
+/** The spray radius in cells for the current cap and width. */
+const radius = () => capRadius(settings.cap, settings.size);
+
 function sprayAt(cx: number, cy: number, dt: number, now: number, color: number): void {
     const cap = CAP_PROFILES[settings.cap];
+    const far = farOf(settings.size);
+    const r = radius();
+    // Thin caps lay more paint per cell, wide ones (held farther) less; a pen's pressure opens the
+    // valve.
+    const press = stroke?.pressure ?? 1;
+    const { cover: kc, wet: kw } = capFlow(r, cap);
     const th = threshold();
     const x0 = Math.floor(cx);
     const y0 = Math.floor(cy);
-    stamp(cap, settings.size, rnd, (dx, dy, w) => {
-        const x = x0 + dx;
-        const y = y0 + dy;
-        const flow = cap.flow * dt * w;
-        const wet = surface.deposit(x, y, cap.pen ? w : flow * COVER_GAIN, flow, color, now);
-        if (wet > th) {
-            surface.setWet(x, y, th);
-            drips.overflow(x, y, wet - th, color);
-        }
-    });
+    stamp(
+        cap,
+        r,
+        rnd,
+        (dx, dy, w) => {
+            const x = x0 + dx;
+            const y = y0 + dy;
+            const flow = cap.flow * press * dt * w;
+            const wet = surface.deposit(
+                x,
+                y,
+                cap.pen ? w : flow * kc * COVER_GAIN,
+                flow * kw,
+                color,
+                now,
+            );
+            if (wet > th) {
+                surface.setWet(x, y, th);
+                drips.overflow(x, y, wet - th, color);
+            }
+        },
+        far,
+    );
 }
 
 /**
@@ -287,7 +332,7 @@ function sprayFrame(dt: number, now: number): void {
         sprayAt(cells[0]!, cells[1]!, dt, now, color);
         return;
     }
-    const stepLen = Math.max(0.5, settings.size * 0.4);
+    const stepLen = Math.max(0.5, radius() * (CAP_PROFILES[settings.cap].chisel ?? 1) * 0.4);
     for (let i = 2; i < cells.length; i += 2) {
         const [ax, ay, bx, by] = [cells[i - 2]!, cells[i - 1]!, cells[i]!, cells[i + 1]!];
         const len = Math.hypot(bx - ax, by - ay);
@@ -342,6 +387,10 @@ function setOn(v: boolean): void {
     );
 }
 
+/** Pen pressure → flow; a mouse or finger reports no real pressure. */
+const penFlow = (e: PointerEvent) =>
+    e.pointerType === 'pen' && e.pressure > 0 ? 0.25 + 1.5 * e.pressure : 1;
+
 const pointers = new Map<number, [number, number]>();
 let pan: number | null = null;
 const mid = () => {
@@ -356,7 +405,14 @@ capture.addEventListener('pointerdown', (e) => {
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
     capture.setPointerCapture(e.pointerId);
     if (pointers.size === 1) {
-        stroke = { id: e.pointerId, x: e.clientX, y: e.clientY, pts: [], sprayed: false };
+        stroke = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            pts: [],
+            pressure: penFlow(e),
+            sprayed: false,
+        };
         ring.classList.add('is-spraying');
         if (e.pointerType !== 'touch') showTip();
         wake();
@@ -378,6 +434,7 @@ capture.addEventListener('pointermove', (e) => {
         return;
     }
     if (!stroke || e.pointerId !== stroke.id) return;
+    stroke.pressure = penFlow(e);
     const events = 'getCoalescedEvents' in e ? e.getCoalescedEvents() : [];
     for (const c of events.length ? events : [e]) stroke.pts.push(c.clientX, c.clientY);
 });
@@ -429,32 +486,39 @@ let overSurface = false;
  * (including its own paint).
  */
 function drawRing(): void {
-    const square = CAP_PROFILES[settings.cap].square;
-    const R = Math.max(1.5, (square ? settings.size - 0.5 : settings.size) * 2);
-    const key = `${R}|${square}|${colorHex}|${cell}`;
+    const cap = CAP_PROFILES[settings.cap];
+    // Never smaller than a few dots, so a needle still has a ring to aim with.
+    const r = Math.max(0.75, radius());
+    const key = `${settings.cap}|${r}|${colorHex}|${cell}`;
     if (key === ringKey) return;
     ringKey = key;
     const dot = cell / 2;
-    const n = Math.ceil(R) + 1;
+    const n = Math.ceil(r * 2) + 1;
+    // Dot (x, y) is inside the spray's shape: the block's square, or the cap's ring (d = 1).
+    const inside = cap.square
+        ? (x: number, y: number) => Math.max(Math.abs(x), Math.abs(y)) <= (r - 0.5) * 2
+        : (x: number, y: number) => capDist(cap, x / 2, y / 2, r) <= 1;
     let paint = '';
     let ink = '';
     for (let y = -n; y <= n; y++)
         for (let x = -n; x <= n; x++) {
-            const d = square ? Math.max(Math.abs(x), Math.abs(y)) : Math.hypot(x, y);
-            if (Math.abs(d - R) >= 0.5) continue;
+            // The outline: dots inside the spray's shape with a neighbour outside it.
+            if (!inside(x, y)) continue;
+            if (inside(x + 1, y) && inside(x - 1, y) && inside(x, y + 1) && inside(x, y - 1))
+                continue;
             // paint, ink, gap: dotted, and readable on the wall, on paint, and on its own colour.
             const k = (((x + y) % 3) + 3) % 3;
             if (k === 0) paint += `M${x - 0.5} ${y - 0.5}h1v1h-1z`;
             else if (k === 1) ink += `M${x - 0.5} ${y - 0.5}h1v1h-1z`;
         }
-    const size = (2 * n + 1) * dot;
+    const px = (2 * n + 1) * dot;
     ringArt.setAttribute('viewBox', `${-n - 0.5} ${-n - 0.5} ${2 * n + 1} ${2 * n + 1}`);
-    ringArt.setAttribute('width', String(size));
-    ringArt.setAttribute('height', String(size));
+    ringArt.setAttribute('width', String(px));
+    ringArt.setAttribute('height', String(px));
     inkPath.setAttribute('d', ink);
     paintPath.setAttribute('d', paint);
     paintPath.style.fill = colorHex;
-    ring.style.setProperty('--ring-r', `${size / 2}px`);
+    ring.style.setProperty('--ring-r', `${px / 2}px`);
 }
 
 // Mouse and pen only, and only in paint mode over the page: everywhere else the normal cursor.
@@ -563,6 +627,7 @@ const sizeOut = q<HTMLOutputElement>('[data-paint-size-value]');
 const keep = q<HTMLInputElement>('[data-paint-keep]');
 const keepHint = q<HTMLElement>('[data-paint-keep-hint]');
 const customTile = q<HTMLElement>('[data-paint-custom-tile]');
+const capHint = q<HTMLElement>('[data-paint-cap-hint]');
 
 function syncMenu(): void {
     for (const r of radios('paint-color'))
@@ -570,12 +635,20 @@ function syncMenu(): void {
             ? r.value === 'custom'
             : r.value === settings.color;
     for (const r of radios('paint-cap')) r.checked = r.value === settings.cap;
+    if (capHint) capHint.textContent = CAPS.find((c) => c.id === settings.cap)!.desc;
+    for (const r of radios('paint-flow'))
+        r.addEventListener('change', () => {
+            if (r.checked && FLOWS.some((f) => f.id === r.value)) settings.flow = r.value as FlowId;
+            drips.viscosity = viscosity();
+            apply();
+        });
     for (const r of radios('paint-drips')) r.checked = r.value === settings.drips;
+    for (const r of radios('paint-flow')) r.checked = r.value === settings.flow;
     if (wheel) wheel.value = customHex;
     if (hex && document.activeElement !== hex) hex.value = customHex;
     customTile?.style.setProperty('--sw', customHex);
     if (sizeInput) sizeInput.value = String(settings.size);
-    if (sizeOut) sizeOut.textContent = String(settings.size);
+    if (sizeOut) sizeOut.textContent = widthLabel(settings.cap, settings.size);
     if (keep) keep.checked = settings.keep;
     if (keepHint)
         keepHint.textContent = settings.keep
@@ -641,7 +714,8 @@ q('[data-paint-clear]')?.addEventListener('click', () => {
 });
 can?.addEventListener('click', () => setOn(!on));
 
-// The menu's test patch: the same caps and shades, a short wave of spray at up to size 6.
+// The menu's test patch: the same caps, shades and drips: a short wave of spray at up to radius 4,
+// then a moment's hold at three points on it, run to rest, so Drips and Flow show what they do.
 const previewCv = q<HTMLCanvasElement>('[data-paint-preview]');
 function drawPreview(): void {
     if (!previewCv || !menu?.matches(':popover-open')) return;
@@ -649,22 +723,38 @@ function drawPreview(): void {
     const H = previewCv.height / 2;
     const s = new Surface(W, H);
     s.fading = false;
+    const d = new Drips(s);
+    d.viscosity = viscosity();
     const col = s.colorIndex(colorHex);
     const cap = CAP_PROFILES[settings.cap];
-    const size = Math.min(settings.size, 5);
+    const size = Math.min(radius(), 4);
+    const { cover: kc, wet: kw } = capFlow(size, cap);
+    const th = threshold();
+    const band = Math.min(H * 0.4, 12);
     const r = rng(7);
-    for (let x = size + 1; x < W - size - 1; x += 0.5) {
-        const y = H / 2 + Math.sin(x / 7) * (H / 2 - size - 1) * 0.6;
-        stamp(cap, size, r, (dx, dy, w) =>
-            s.deposit(Math.floor(x) + dx, Math.floor(y) + dy, cap.pen ? w : w * 0.06, 0, col, 0),
-        );
-    }
+    const waveY = (x: number) => band / 2 + 1 + Math.sin(x / 7) * (band / 2 - 1) * 0.6;
+    const spray = (x: number, amount: number) =>
+        stamp(cap, size, r, (dx, dy, w) => {
+            const cx = Math.floor(x) + dx;
+            const cy = Math.floor(waveY(x)) + dy;
+            const a = w * amount;
+            const wet = s.deposit(cx, cy, cap.pen ? w : a * kc, a * kw, col, 0);
+            if (wet > th) (s.setWet(cx, cy, th), d.overflow(cx, cy, wet - th, col));
+        });
+    for (let x = size + 1; x < W - size - 1; x += 0.5) spray(x, 0.06);
+    // Hold still at three points for a moment: what a visitor does to make it run.
+    for (const hx of [W * 0.25, W * 0.5, W * 0.75])
+        for (let t = 0; t < 40; t++) {
+            spray(hx, cap.flow / 60);
+            d.step(1 / 60, 0);
+        }
+    for (let i = 0; i < 60 * 8 && d.step(1 / 60, 0); i++);
     const ctx = previewCv.getContext('2d')!;
     const img = ctx.createImageData(previewCv.width, previewCv.height);
     const px = new Uint32Array(img.data.buffer);
     const p = hexToPixel(colorHex);
-    s.update(0, (_c, x, y, m) => {
-        const o = y * 2 * previewCv.width + x * 2;
+    s.update(0, (_c, cx, cy, m) => {
+        const o = cy * 2 * previewCv.width + cx * 2;
         if (m & TL) px[o] = p;
         if (m & TR) px[o + 1] = p;
         if (m & BL) px[o + previewCv.width] = p;
@@ -698,13 +788,19 @@ function saveArt(): void {
     let bin = '';
     for (let i = 0; i < data.length; i += 0x8000)
         bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
-    store.set(sessionStorage, artKey, JSON.stringify({ cell, palette, data: btoa(bin) }));
+    store.set(
+        sessionStorage,
+        artKey,
+        JSON.stringify({ v: CELL_BYTES, cell, palette, data: btoa(bin) }),
+    );
 }
 function loadArt(): void {
     const raw = store.get(sessionStorage, artKey);
     if (!raw || !settings.keep) return;
     try {
-        const v = JSON.parse(raw) as { cell: number; palette: string[]; data: string };
+        const v = JSON.parse(raw) as { v?: number; cell: number; palette: string[]; data: string };
+        // Paint saved in an older layout (before layers) can't be read: start clean.
+        if (v.v !== CELL_BYTES) throw new Error('old kept paint');
         const data = Uint8Array.from(atob(v.data), (c) => c.charCodeAt(0));
         ensureLayer();
         surface.load(v.palette, data, performance.now() / 1000, v.cell / cell);

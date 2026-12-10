@@ -114,3 +114,10 @@ describe('security.txt (RFC 9116)', () => {
         expect(txt.endsWith('\n')).toBe(true);
     });
 });
+
+describe('contact address (R68)', () => {
+    test('the public address is on the site’s own domain', () => {
+        expect(SITE.email).toBe('hello@stephenlyons.dev');
+        expect(SITE.email.endsWith(`@${new URL(SITE.url).hostname}`)).toBe(true);
+    });
+});

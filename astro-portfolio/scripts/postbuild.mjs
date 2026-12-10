@@ -17,10 +17,14 @@
  *
  * Leaves untouched: protocol URLs (https://...), protocol-relative (//...),
  * hashes (#...), and data: URIs.
+ *
+ * Then, on every page (404.html too), adds the Content-Security-Policy meta tag (csp.mjs), last,
+ * so its hashes cover the final inline scripts and styles.
  */
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
+import { withCsp } from './csp.mjs';
 
 const root = 'dist';
 
@@ -46,14 +50,22 @@ const DIR_ROUTES = readdirSync(root).filter((d) => {
 let changed = 0;
 for (const file of walk(root)) {
     if (!file.endsWith('.html')) continue;
+    const before = readFileSync(file, 'utf-8');
     // GitHub Pages serves 404.html at whatever path was asked for (/no/such/page), so relative URLs
     // there would resolve under that path. It keeps Astro's root-absolute ones.
-    if (file === join(root, '404.html')) continue;
-    const fileDir = dirname(file);
+    const html = file === join(root, '404.html') ? before : relativize(before, dirname(file));
+    const out = withCsp(html);
+    if (out !== before) {
+        writeFileSync(file, out);
+        changed++;
+    }
+}
+
+console.log(`Postbuild: relativized paths and added the CSP in ${changed} HTML file(s).`);
+
+function relativize(before, fileDir) {
     let rel = relative(fileDir, root).split(sep).join('/');
     if (!rel) rel = '.';
-
-    const before = readFileSync(file, 'utf-8');
     let html = before;
 
     // 1. Directory routes → their directory URL, keeping any #hash (before the catch-all below)
@@ -91,11 +103,5 @@ for (const file of walk(root)) {
 
     // 7. url(/...) in inline styles (the wall tile, AnsiWall.astro).
     html = html.replace(/url\((['"]?)\/(?!\/)/g, `url($1${rel}/`);
-
-    if (html !== before) {
-        writeFileSync(file, html);
-        changed++;
-    }
+    return html;
 }
-
-console.log(`Postbuild: relativized paths in ${changed} HTML file(s).`);
