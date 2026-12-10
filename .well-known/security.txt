@@ -1,0 +1,5 @@
+Contact: https://github.com/stephenlyons18/stephenlyons18.github.io/security/advisories/new
+Expires: 2027-12-09T00:00:00Z
+Policy: https://github.com/stephenlyons18/stephenlyons18.github.io/security/policy
+Canonical: https://stephenlyons.dev/.well-known/security.txt
+Preferred-Languages: en
