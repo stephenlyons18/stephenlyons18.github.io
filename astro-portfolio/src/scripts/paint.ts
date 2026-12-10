@@ -237,6 +237,8 @@ interface Stroke {
     x: number;
     y: number;
     pts: number[];
+    /** Has a frame sprayed it yet? */
+    sprayed: boolean;
 }
 let stroke: Stroke | null = null;
 
@@ -270,6 +272,7 @@ function sprayAt(cx: number, cy: number, dt: number, now: number, color: number)
  */
 function sprayFrame(dt: number, now: number): void {
     const s = stroke!;
+    s.sprayed = true;
     const color = surface.colorIndex(colorHex);
     const path = [s.x, s.y, ...s.pts];
     s.pts.length = 0;
@@ -353,7 +356,7 @@ capture.addEventListener('pointerdown', (e) => {
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
     capture.setPointerCapture(e.pointerId);
     if (pointers.size === 1) {
-        stroke = { id: e.pointerId, x: e.clientX, y: e.clientY, pts: [] };
+        stroke = { id: e.pointerId, x: e.clientX, y: e.clientY, pts: [], sprayed: false };
         ring.classList.add('is-spraying');
         if (e.pointerType !== 'touch') showTip();
         wake();
@@ -380,7 +383,15 @@ capture.addEventListener('pointermove', (e) => {
 });
 const lift = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
-    if (stroke?.id === e.pointerId) endStroke();
+    if (stroke?.id === e.pointerId) {
+        // A quick dab or flick can start and end between two frames: spray what the loop
+        // hasn't, or it leaves no paint at all.
+        if (stroke.pts.length || !stroke.sprayed) {
+            sprayFrame(1 / 60, performance.now() / 1000);
+            wake();
+        }
+        endStroke();
+    }
     if (pointers.size < 2) pan = null;
 };
 capture.addEventListener('pointerup', lift);
