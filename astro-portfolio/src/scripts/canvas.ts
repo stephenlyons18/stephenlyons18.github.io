@@ -105,13 +105,16 @@ const radios = (name: string) => [
 
 // ── Colours and drawing ──────────────────────────────────────────────────────────────────────────
 let colors: number[] = [];
+let sunOn = false;
 function resolvePalette(): void {
     const cs = getComputedStyle(root);
     colors = surfacePalette((t) => cssToHex(cs.getPropertyValue(t))).map(hexToPixel);
+    // A theme that sets the sunset's tokens gets the sunset (R97).
+    sunOn = !!cssToHex(cs.getPropertyValue('--sun-top'));
 }
 
 function paintInto(cv: HTMLCanvasElement, id: SurfaceId, cols: number, rows: number): SurfaceMap {
-    const m = makeSurface(id, cols, rows, seedOf(id), wearLevel());
+    const m = makeSurface(id, cols, rows, seedOf(id), wearLevel(), { sun: sunOn });
     cv.width = cols * 2;
     cv.height = rows * 2;
     const ctx = cv.getContext('2d')!;

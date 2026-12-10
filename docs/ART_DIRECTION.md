@@ -319,6 +319,20 @@ levels, with a little noise per cell, so curved roofs, wheels and sheen are grad
 theme's tokens. Text is a 3 × 5 stencil font at cell size. A wheel is a bright tread round a dark plate, which
 reads at any size.
 
+**Synthwave sunset (R97, user direction 2026-12-10):** over the train spots the sky is about a **fifth** of the
+board. In themes whose colours suit it, **Burner** and **Sunset**, a synthwave sun sets behind the skyline and the
+car:
+- The low sky glows with a haze.
+- The sun is yellow at the top, then orange, then magenta, cut by horizontal stripes that thicken toward the
+  horizon. The buildings are silhouetted in front of it, and the yard lights stay clear of it.
+- It's kept small: a radius of at most 10% of the board's width (14% on a phone), against the half-screen suns of
+  the genre. Every part is still `░ ▒ ▓ █` cells.
+
+Its colours are the tokens `--sun-top`, `--sun-mid`, `--sun-bottom` and `--sun-haze`, set from the spray palette
+in `canvas.css` (so pages don't carry them), and only for those two themes. A theme without them (Mint, DEFCON,
+Phosphor) keeps the plain night sky: blue, cyan or green under a magenta sun would fight the palette. A theme change
+redraws the spot.
+
 **Paint physics v3 (R94):** the paint feels the spot. All of it is pure code in `src/lib/paint/` (unit-tested);
 the page's paint is a smooth wall that soaks nothing, so it keeps its feel.
 - **Tooth:** a coat lands × the cell's tooth: a mortar joint takes ~60% of a pass, a crack 15%, water nothing.
