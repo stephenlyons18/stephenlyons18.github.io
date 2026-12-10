@@ -112,7 +112,7 @@ All of these are cheap, so run them. Don't hand back unverified work.
 ```bash
 pnpm install --frozen-lockfile  # ~5s
 pnpm test           # Vitest unit tests, <1s. Data integrity + build-time art generators.
-pnpm build          # ~4s. esbuild scripts → astro build → postbuild.mjs (path relativisation)
+pnpm build          # ~4s. esbuild scripts → astro build → postbuild.mjs (relative paths, CSP meta)
 pnpm e2e            # Playwright vs the built site, 3 device projects (desktop/laptop/mobile). Build first.
 pnpm format         # Prettier (config: .prettierrc.json). CI runs format:check.
 pnpm shots          # full-page screenshots of every page + interaction videos, 3 devices → test-results/
@@ -206,6 +206,11 @@ pnpm preview        # serve dist/
 - `scripts/postbuild.mjs` rewrites absolute URLs in `dist/*.html` to relative ones, and links pages by their
   **directory URL** (`../about/`), so the address bar never shows `index.html`. It finds routes on disk; a new page
   needs only its `ROUTES` entry (nav, terminal `cd`, sitemap and llms.txt read it).
+- **Content-Security-Policy (R69)** is a `<meta>` tag (GitHub Pages can't send headers) that `postbuild.mjs` adds last,
+  from `scripts/csp.mjs`: the policy plus a sha256 for each inline `<script>` and `<style>` the page ships, so an
+  injected script never runs. It isn't Astro's `security.csp`, which hashes before postbuild edits inline styles.
+  New inline code is hashed for you; a new third-party origin (script, image, connect) needs a `POLICY` entry.
+  `smoke.spec` fails on any violation, and checks that an injected script is blocked.
 - **`.nojekyll` must reach the `build` branch**, or GitHub Pages strips `_astro/` (all CSS/JS). `deploy.yml`
   enforces it; never remove that check or `include-hidden-files: true`.
 
@@ -278,7 +283,8 @@ after a force-push. Check commit messages and bodies **before** the first push o
 - **A05 Misconfiguration / A08 Integrity:** least-privilege workflow tokens, SHA-pinned actions, no `${{ }}` in
   `run:`, no third-party runtime scripts or CDN CSS (fonts are self-hosted). The one exception is the
   Cloudflare Web Analytics tag (end of `BaseLayout`), kept verbatim as Cloudflare gives it and built only by
-  `deploy.yml` (`CF_ANALYTICS=1`), so local builds, dev, e2e and PR CI never load it.
+  `deploy.yml` (`CF_ANALYTICS=1`), so local builds, dev, e2e and PR CI never load it. The CSP
+  (`scripts/csp.mjs`) allows only that beacon's two origins beyond `'self'`; keep it that way.
 - **A06 Vulnerable components:** `pnpm audit --audit-level high` before every PR. New advisories become a
   `security` issue on the board.
 - **A02/A09:** no secrets in the repo (TruffleHog scans history), no `console.log` of anything sensitive in

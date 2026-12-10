@@ -41,3 +41,29 @@ for (const path of PAGES) {
         expect(problems).toEqual([]);
     });
 }
+
+// R69: a Content-Security-Policy meta tag on every page (postbuild.mjs → csp.mjs), and it's enforced:
+// the page's own scripts run (no violations above), an injected inline script doesn't.
+for (const path of PAGES) {
+    test(`${path} enforces its CSP`, async ({ page }) => {
+        await page.goto(path);
+        const meta = page.locator('head meta[http-equiv="content-security-policy"]');
+        await expect(meta).toHaveCount(1);
+        expect(await meta.getAttribute('content')).toContain("object-src 'none'");
+        const result = await page.evaluate(
+            () =>
+                new Promise<{ ran: boolean; blocked: string }>((done) => {
+                    const w = window as unknown as { __injected?: boolean };
+                    let blocked = '';
+                    document.addEventListener('securitypolicyviolation', (e) => {
+                        blocked = e.effectiveDirective;
+                    });
+                    const s = document.createElement('script');
+                    s.textContent = 'window.__injected = true';
+                    document.body.append(s);
+                    setTimeout(() => done({ ran: !!w.__injected, blocked }), 100);
+                }),
+        );
+        expect(result).toEqual({ ran: false, blocked: 'script-src-elem' });
+    });
+}
