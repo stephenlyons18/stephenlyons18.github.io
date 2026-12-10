@@ -24,6 +24,7 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
   - JSON-LD (Person, WebSite, ProfilePage, project ItemList);
   - `sitemap.xml`, `robots.txt`, and `llms.txt` / `llms-full.txt`.
 - A security policy: [`SECURITY.md`](SECURITY.md) and an RFC 9116 `/.well-known/security.txt`, both pointing at GitHub's private vulnerability reporting
+- A security and performance audit against the OWASP Top 10:2025, with live checks: [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md)
 - A Content-Security-Policy on every page (a meta tag with a hash for each inline script and style, added at build time), so injected scripts don't run
 - An **accessibility menu** in the header (plain headings, reduce motion, readable font, larger text, high contrast, hide texture), applied before first paint
 - Tests: **Vitest** (data integrity, generators) and **Playwright** (desktop, laptop, mobile)
@@ -57,13 +58,15 @@ sprays and two fingers scroll; with paint off, nothing you do paints.
 
 ## Develop
 
-Requires Node ≥ 22.12 and pnpm (version pinned in `package.json` → `corepack enable`).
+Requires Node ≥ 22.23.4 and pnpm (version pinned in `package.json` → `corepack enable`).
 
 ```bash
 cd astro-portfolio
 pnpm install
 pnpm dev            # http://localhost:4321
 pnpm test           # unit tests
+pnpm lint           # Oxlint
+pnpm typecheck      # astro sync + tsc --noEmit
 pnpm build          # → dist/
 pnpm e2e            # Playwright against the build (run `pnpm exec playwright install chromium` once)
 pnpm format         # Prettier
@@ -73,9 +76,8 @@ pnpm format         # Prettier
 
 | Workflow           | When                              | What                                                        |
 | ------------------ | --------------------------------- | ----------------------------------------------------------- |
-| `ci.yml`           | PRs to `main`                     | audit, unit tests, format check, build, e2e on 3 devices (cached) |
+| `ci.yml`           | PRs to `main`                     | audit (high fails), lint, typecheck, unit tests, format check, build, e2e on 3 devices (cached) |
 | `deploy.yml`       | push to `main`                    | build and publish `dist/` to the `build` branch (with rollback) |
-| `prettier.yml`     | after deploy                      | auto-format `main`                                          |
 | `health-check.yml` | after deploy                      | probe every live page                                       |
 | `trufflehog.yml`   | after deploy                      | secret-scan `main` and `build` history                      |
 

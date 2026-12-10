@@ -96,11 +96,13 @@ that builds or tests.
 
 ## Toolchain
 
-Node ≥ 22.12 (CI uses 22; newer works locally), **pnpm** (version pinned by `packageManager`; use `corepack
+Node ≥ 22.23.4, which Astro 7 requires (CI uses the latest 22; newer works locally), **pnpm** (version pinned by `packageManager`; use `corepack
 enable` or a matching global pnpm), `gh` with `repo`, `workflow` and `project` scopes. Never use npm or yarn
 here, and never commit a `package-lock.json`. Install scripts are allow-listed in `pnpm-workspace.yaml`
-(`onlyBuiltDependencies`), which also holds security `overrides`. Each override says why; drop it once the
-parent ships the fix.
+(`onlyBuiltDependencies`, with `strictDepBuilds` failing the install on an unlisted one), which also holds security
+`overrides` (each names its parent and advisories; drop it once the parent ships the fix) and the supply-chain policy:
+a version must be a day old (`minimumReleaseAge`), keep its provenance (`trustPolicy: no-downgrade`), and come from
+the registry unless it's a direct dependency (`blockExoticSubdeps`).
 
 Playwright needs Chromium: `pnpm exec playwright install chromium`. On a Linux/WSL box without sudo, Chromium
 can fail with `libnspr4.so`/`libnss3.so` missing. Unpack those `.deb`s to a local dir and export
@@ -113,6 +115,8 @@ All of these are cheap, so run them. Don't hand back unverified work.
 ```bash
 pnpm install --frozen-lockfile  # ~5s
 pnpm test           # Vitest unit tests, <1s. Data integrity + build-time art generators.
+pnpm lint           # Oxlint (.oxlintrc.json), warnings fail. A disable comment names its rule and says why.
+pnpm typecheck      # astro sync (Astro's generated types), then tsc --noEmit over every .ts/.tsx (astro check doesn't support TypeScript 7 yet).
 pnpm build          # ~4s. esbuild scripts → astro build → postbuild.mjs (relative paths, CSP meta)
 pnpm e2e            # Playwright vs the built site, 3 device projects (desktop/laptop/mobile). Build first.
 pnpm format         # Prettier (config: .prettierrc.json). CI runs format:check.
@@ -137,6 +141,7 @@ pnpm preview        # serve dist/
   focus), `urls` (clean directory URLs, nested 404), `wall` (pieces never over content, spray once), `motion`
   (tilt, draggable art), `accessibility-menu`, `headings` (style/colour switching, both styles fit and pass axe),
   `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
+  `resilience` (storage blocked: no errors, nav, menus, terminal and paint still work),
   `budget` (bytes per page by kind vs `e2e/budget.json`, plus LCP/CLS/blocking time on a throttled phone) and
   `perf` (scroll frame timing, composited layers at rest).
   - The last two run after the functional tests, in the `budget-*` and then `perf-*` projects, so they measure
@@ -180,10 +185,15 @@ pnpm preview        # serve dist/
     - No `backdrop-filter` or full-screen fixed overlays.
     - Scroll-linked UI uses CSS scroll-driven animations. Write `animation-timeline` in its own rule: the CSS
       minifier folds it into the `animation` shorthand, which browsers reject.
+  - **Storage never throws (R81).** Read and write localStorage/sessionStorage only through
+    `src/scripts/storage.ts` (`readStore`/`writeStore`): with site data blocked, even touching `localStorage`
+    throws. `site.ts` starts each feature in its own try, so one failure can't stop the rest.
   `terminal.ts` exposes `window.openTerminal` and `window.runInElement` (the hero terminal reuses the same
   command engine). New commands go in `terminal.ts` only.
 - **React islands** only where interaction warrants it: `SkillGraph.tsx` (about, `client:visible`) is the
-  only one. The project lightbox is a native `<dialog>` (`Lightbox.astro`). Everything else is static HTML. Reach for vanilla TS or
+  only one. Its model, camera, simulation and canvas drawing are pure modules in `src/lib/skillGraph/` (unit-tested,
+  including a settled layout with 0 label overlaps); `ListView.tsx` and `SkillCard.tsx` sit beside it. Effects call
+  ref-reading functions through `useEffectEvent`, not suppressed dependency lists. The project lightbox is a native `<dialog>` (`Lightbox.astro`). Everything else is static HTML. Reach for vanilla TS or
   CSS before adding an island, and never hydrate on every page.
 - **Content is typed data**, one source per concept: `src/data/projects.ts`, `src/data/skills.ts` (weight 1–10
   → node radius; `connections` must be **bidirectional**, which tests enforce), and job history. Pages, the
@@ -217,13 +227,14 @@ pnpm preview        # serve dist/
 
 | Workflow           | Trigger                        | Does                                                                         |
 | ------------------ | ------------------------------ | ---------------------------------------------------------------------------- |
-| `ci.yml`           | PRs to main (site/workflow changes) | audit (critical fails), unit tests, format check, build, e2e ×3 devices; pnpm + Chromium cached |
+| `ci.yml`           | PRs to main (site/workflow changes) | audit (high fails), lint, typecheck, unit tests, format check, build, e2e ×3 devices; pnpm + Chromium cached |
 | `deploy.yml`       | push to main, manual           | build → `build` branch via git worktree; rolls back on failure               |
-| `prettier.yml`     | after a successful deploy      | formats `main` and commits `[skip ci]`                                       |
 | `health-check.yml` | after a successful deploy      | curls every page on stephenlyons.dev                                         |
 | `trufflehog.yml`   | after a successful deploy      | secret scan of `main` and `build` history                                    |
 
-Workflow rules: pin third-party actions to a **SHA with a version comment**; set `permissions:` least-privilege;
+Workflow rules: pin third-party actions to a **SHA with a version comment**; set `permissions:` least-privilege
+(`{}` at the top, a job asks for what it needs); `persist-credentials: false` on any checkout that never pushes;
+every job has a `timeout-minutes`; formatting is enforced by CI's `format:check`, never by a bot pushing to `main`;
 **never expand `${{ github.event.* }}` (or any untrusted value) inside `run:`**. Pass it through `env:`.
 
 ## Non-negotiables
@@ -323,7 +334,7 @@ pick silently and don't build both. Art passes are expensive to throw away: show
 viewports) before applying a new look site-wide. If the user is away, do the parts that don't depend on the answer,
 leave the item in Backlog with `needs decision` in its State line, and say so.
 
-**Done means:** `pnpm test`, `pnpm build`, `pnpm e2e` and `pnpm format:check` are green; screenshots or video at
+**Done means:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e` and `pnpm format:check` are green; screenshots or video at
 all three viewports for anything visual; `pnpm audit --audit-level high` reviewed; `README.md`/this file updated
 if a command, convention or page changed; a PR into the epic branch (or `dev`) naming its board id with a report that
 separates **what you verified by running** from **what you inferred**; the board card linked and moved; any

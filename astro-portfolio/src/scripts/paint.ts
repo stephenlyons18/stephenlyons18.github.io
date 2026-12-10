@@ -48,6 +48,7 @@ import {
     stamp,
 } from '../lib/paint/spray';
 import { CELL_BYTES, CHUNK_ROWS, Surface, type Chunk } from '../lib/paint/surface';
+import { clearStore, readStore, writeStore } from './storage';
 
 declare global {
     interface Window {
@@ -57,26 +58,8 @@ declare global {
 
 const root = document.documentElement;
 const motionOff = () => root.hasAttribute('data-reduce-motion');
-const store = {
-    get: (s: Storage, k: string) => {
-        try {
-            return s.getItem(k);
-        } catch {
-            return null;
-        }
-    },
-    set: (s: Storage, k: string, v: string | null) => {
-        try {
-            if (v === null) s.removeItem(k);
-            else s.setItem(k, v);
-        } catch {
-            /* private mode or full: this page still works */
-        }
-    },
-};
-
-let settings = readSettings(store.get(localStorage, PAINT_KEY));
-const saveSettings = () => store.set(localStorage, PAINT_KEY, JSON.stringify(settings));
+let settings = readSettings(readStore('local', PAINT_KEY));
+const saveSettings = () => writeStore('local', PAINT_KEY, JSON.stringify(settings));
 let customHex = settings.color.startsWith('#') ? settings.color : '#ff3d9a';
 const threshold = () => DRIPS.find((d) => d.id === settings.drips)!.threshold;
 
@@ -153,7 +136,8 @@ function measure(): void {
     const had = surface.chunks.size ? surface.serialize(now) : null;
     const scale = cell / next;
     const fading = surface.fading;
-    for (const i of [...tiles.keys()]) dropTile(i);
+    // Deleting the entry being visited is safe in a Map's for-of.
+    for (const i of tiles.keys()) dropTile(i);
     cell = next;
     surface = new Surface(cols, rows);
     surface.fading = fading;
@@ -196,7 +180,10 @@ function dropTile(index: number): void {
 
 function pixelOf(i: number): number {
     const hex = surface.palette[i]!;
-    if (pixelHex[i] !== hex) ((pixelHex[i] = hex), (pixels[i] = hexToPixel(hex)));
+    if (pixelHex[i] !== hex) {
+        pixelHex[i] = hex;
+        pixels[i] = hexToPixel(hex);
+    }
     return pixels[i]!;
 }
 
@@ -542,7 +529,10 @@ document.addEventListener(
     { passive: true },
 );
 document.addEventListener('mouseout', (e) => {
-    if (!e.relatedTarget) ((overSurface = false), showRing());
+    if (!e.relatedTarget) {
+        overSurface = false;
+        showRing();
+    }
 });
 
 // ── Size: the menu slider, [ and ], and Shift + wheel ──────────────────────────────────────
@@ -555,7 +545,7 @@ function setSize(n: number): void {
     syncMenu();
 }
 
-let tipDone = store.get(localStorage, PAINT_TIP_KEY) === '1';
+let tipDone = readStore('local', PAINT_TIP_KEY) === '1';
 function showTip(): void {
     if (!tipDone) tip.hidden = false;
 }
@@ -587,7 +577,7 @@ function onWheel(e: WheelEvent): void {
         if (!tipDone) {
             tipDone = true;
             tip.hidden = true;
-            store.set(localStorage, PAINT_TIP_KEY, '1');
+            writeStore('local', PAINT_TIP_KEY, '1');
         }
     }
 }
@@ -701,7 +691,7 @@ sizeInput?.addEventListener('input', () => setSize(Number(sizeInput.value)));
 keep?.addEventListener('change', () => {
     settings.keep = keep.checked;
     surface.setFading(!keep.checked, performance.now() / 1000);
-    if (!keep.checked) store.set(sessionStorage, artKey, null);
+    if (!keep.checked) writeStore('session', artKey, null);
     wake();
     apply();
 });
@@ -709,7 +699,7 @@ onSwitch?.addEventListener('change', () => setOn(onSwitch.checked));
 q('[data-paint-clear]')?.addEventListener('click', () => {
     drips.clear();
     surface.clear((c) => dropTile(c.index));
-    store.set(sessionStorage, artKey, null);
+    writeStore('session', artKey, null);
     toast('Paint cleared.');
 });
 can?.addEventListener('click', () => setOn(!on));
@@ -739,7 +729,10 @@ function drawPreview(): void {
             const cy = Math.floor(waveY(x)) + dy;
             const a = w * amount;
             const wet = s.deposit(cx, cy, cap.pen ? w : a * kc, a * kw, col, 0);
-            if (wet > th) (s.setWet(cx, cy, th), d.overflow(cx, cy, wet - th, col));
+            if (wet > th) {
+                s.setWet(cx, cy, th);
+                d.overflow(cx, cy, wet - th, col);
+            }
         });
     for (let x = size + 1; x < W - size - 1; x += 0.5) spray(x, 0.06);
     // Hold still at three points for a moment: what a visitor does to make it run.
@@ -774,28 +767,25 @@ const artKey = PAINT_ART_KEY + location.pathname;
 const navType = (
     performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
 )?.type;
-if (navType === 'reload')
-    try {
-        for (const k of Object.keys(sessionStorage))
-            if (k.startsWith(PAINT_ART_KEY)) sessionStorage.removeItem(k);
-    } catch {
-        /* ignore */
-    }
+if (navType === 'reload') clearStore('session', PAINT_ART_KEY);
 
 function saveArt(): void {
-    if (!settings.keep || !surface.chunks.size) return store.set(sessionStorage, artKey, null);
+    if (!settings.keep || !surface.chunks.size) {
+        writeStore('session', artKey, null);
+        return;
+    }
     const { palette, data } = surface.serialize(performance.now() / 1000);
     let bin = '';
     for (let i = 0; i < data.length; i += 0x8000)
         bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
-    store.set(
-        sessionStorage,
+    writeStore(
+        'session',
         artKey,
         JSON.stringify({ v: CELL_BYTES, cell, palette, data: btoa(bin) }),
     );
 }
 function loadArt(): void {
-    const raw = store.get(sessionStorage, artKey);
+    const raw = readStore('session', artKey);
     if (!raw || !settings.keep) return;
     try {
         const v = JSON.parse(raw) as { v?: number; cell: number; palette: string[]; data: string };
@@ -806,12 +796,15 @@ function loadArt(): void {
         surface.load(v.palette, data, performance.now() / 1000, v.cell / cell);
         wake();
     } catch {
-        store.set(sessionStorage, artKey, null);
+        writeStore('session', artKey, null);
     }
 }
 window.addEventListener('pagehide', saveArt);
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') (saveArt(), endStroke());
+    if (document.visibilityState === 'hidden') {
+        saveArt();
+        endStroke();
+    }
 });
 
 // ── Theme and motion ─────────────────────────────────────────────────────────────────────────

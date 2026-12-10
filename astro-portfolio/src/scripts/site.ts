@@ -2,8 +2,9 @@
    Site Interactivity (TypeScript port of main.js)
    ============================================================ */
 
-import { DEFAULT_THEME, THEME_KEY, TITLE_STYLE_KEY } from '../data/themes';
+import { ACCESSIBILITY_KEY, DEFAULT_THEME, THEME_KEY, TITLE_STYLE_KEY } from '../data/themes';
 import { PAINT_ART_KEY } from '../data/paint';
+import { readStore, writeStore } from './storage';
 
 declare global {
     interface Window {
@@ -361,13 +362,12 @@ function initHeroTerminalInteractive(): void {
             if (!raw) return;
             heroHistory.push(raw);
 
-            // Echo the command into the scrollable body
+            // Echo the command into the scrollable body. The markup is static; what the visitor
+            // typed only ever goes in as text, never parsed as HTML.
             const echo = document.createElement('div');
             echo.innerHTML =
-                '<span class="hero-prompt">stephen@lyons:~$ </span>' +
-                '<span class="hero-command">' +
-                raw.replace(/</g, '&lt;').replace(/>/g, '&gt;') +
-                '</span>';
+                '<span class="hero-prompt">stephen@lyons:~$ </span><span class="hero-command"></span>';
+            echo.lastElementChild!.textContent = raw;
             heroBody.appendChild(echo);
 
             // Dispatch via shared terminal engine (loaded by terminal.js)
@@ -426,16 +426,16 @@ function initHeaderScroll(): void {
 }
 
 function initBootSequence(): void {
-    if (sessionStorage.getItem('sl-booted')) return;
-    sessionStorage.setItem('sl-booted', '1');
+    // Once per visit. Without storage there's no way to remember it, so it never plays.
+    if (readStore('session', 'sl-booted') || !writeStore('session', 'sl-booted', '1')) return;
 
     const overlay = document.createElement('div');
     overlay.style.cssText = `
     position: fixed; inset: 0; z-index: 100000;
-    background: #0A0A0A; display: flex;
+    background: var(--bg-primary); display: flex;
     align-items: center; justify-content: center;
     flex-direction: column; font-family: var(--font-body);
-    color: var(--ui, #3cc4ff); font-size: 0.85rem;
+    color: var(--ui); font-size: 0.85rem;
     transition: opacity 0.5s ease;
   `;
 
@@ -544,12 +544,7 @@ function initPaint(): void {
         if (!window.slPaint) loadPaint().then(() => window.slPaint?.toggle(true));
     });
     document.getElementById('paint-menu')?.addEventListener('toggle', () => void loadPaint());
-    let kept = false;
-    try {
-        kept = sessionStorage.getItem(PAINT_ART_KEY + location.pathname) !== null;
-    } catch {
-        /* no storage: nothing kept */
-    }
+    const kept = readStore('session', PAINT_ART_KEY + location.pathname) !== null;
     if (kept) idle(() => void loadPaint().catch(() => {}));
     // P switches paint on before the engine is here (paint.ts owns the key once it's loaded).
     document.addEventListener('keydown', (e) => {
@@ -570,8 +565,6 @@ function initPaint(): void {
 // ── Accessibility menu (Header.astro) ────────────────────────────────────────
 // Each switch mirrors a data-accessibility-<key> attribute on <html>, persisted as JSON in localStorage.
 // "motion" also drives data-reduce-motion, which stays on regardless when the OS asks for it.
-const ACCESSIBILITY_KEY = 'sl-accessibility';
-
 function initAccessibilityMenu(): void {
     const menu = document.getElementById('accessibility-menu');
     if (!menu) return;
@@ -583,11 +576,8 @@ function initAccessibilityMenu(): void {
         const prefs: Record<string, boolean> = {};
         for (const s of switches)
             if (s.checked && !s.disabled) prefs[s.dataset['accessibility']!] = true;
-        try {
-            localStorage.setItem(ACCESSIBILITY_KEY, JSON.stringify(prefs));
-        } catch {
-            /* private mode: the choice still applies to this page */
-        }
+        // Without storage the choice still applies to this page.
+        writeStore('local', ACCESSIBILITY_KEY, JSON.stringify(prefs));
     };
     const apply = (key: string, on: boolean) => {
         root.toggleAttribute(`data-accessibility-${key}`, on);
@@ -616,11 +606,7 @@ function initAccessibilityMenu(): void {
     menu.querySelector('[data-accessibility-reset]')?.addEventListener('click', () => {
         headings.reset();
         for (const s of switches) apply(s.dataset['accessibility']!, false);
-        try {
-            localStorage.removeItem(ACCESSIBILITY_KEY);
-        } catch {
-            /* ignore */
-        }
+        writeStore('local', ACCESSIBILITY_KEY, null);
         sync();
     });
     osCalm.addEventListener('change', () => {
@@ -644,14 +630,8 @@ function initHeadingPicker(menu: HTMLElement): { reset: () => void } {
     const themes = [...menu.querySelectorAll<HTMLInputElement>('[data-theme-opt]')];
     const preview = menu.querySelector<HTMLElement>('[data-accessibility-preview]');
     const name = menu.querySelector<HTMLElement>('[data-accessibility-preview-name]');
-    const store = (key: string, value: string | null) => {
-        try {
-            if (value) localStorage.setItem(key, value);
-            else localStorage.removeItem(key);
-        } catch {
-            /* private mode: the choice still applies to this page */
-        }
-    };
+    // Without storage the choice still applies to this page.
+    const store = (key: string, value: string | null) => writeStore('local', key, value || null);
     const label = (input: HTMLInputElement | undefined) =>
         input?.closest('label')?.textContent?.trim() ?? '';
     const sync = () => {
@@ -699,21 +679,33 @@ function initHeadingPicker(menu: HTMLElement): { reset: () => void } {
     };
 }
 
+// Each feature starts on its own (R81): one that throws (an odd browser, blocked storage, an
+// extension's DOM) is reported and skipped, never taking the navigation and the rest down with it.
+const FEATURES: (() => void)[] = [
+    initAccessibilityMenu,
+    initBootSequence,
+    initActiveNav,
+    initMobileNav,
+    initReveal,
+    initWallPieces,
+    initHeroTyping,
+    initHeroTerminalInteractive,
+    initHeaderScroll,
+    initTerminalLoader,
+    initFx,
+    initScrollProgress,
+    initScrubber,
+    initPaint,
+];
+
 function init(): void {
-    initAccessibilityMenu();
-    initBootSequence();
-    initActiveNav();
-    initMobileNav();
-    initReveal();
-    initWallPieces();
-    initHeroTyping();
-    initHeroTerminalInteractive();
-    initHeaderScroll();
-    initTerminalLoader();
-    initFx();
-    initScrollProgress();
-    initScrubber();
-    initPaint();
+    for (const start of FEATURES) {
+        try {
+            start();
+        } catch (e) {
+            console.error(e);
+        }
+    }
 }
 
 if (document.readyState === 'loading') {
@@ -721,5 +713,3 @@ if (document.readyState === 'loading') {
 } else {
     init();
 }
-
-export {};

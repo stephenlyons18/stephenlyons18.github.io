@@ -6,6 +6,7 @@ import projects from '../data/projects';
 import { jobs } from '../data/experience';
 import { CATEGORY_META, skills, type SkillCategory } from '../data/skills';
 import { EMAIL, ROUTES } from '../data/site';
+import { writeStore } from './storage';
 import {
     DEFAULT_THEME,
     DEFAULT_TITLE_STYLE,
@@ -216,41 +217,41 @@ function buildTerminal(): void {
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-label', 'Interactive terminal');
 
+    // Flush left: the indentation would ship verbatim in the bundle, and between these elements it renders
+    // nothing (no white-space: pre here).
     overlay.innerHTML = `
-    <div class="terminal-wrap">
-    <div class="terminal-panel">
-      <div class="terminal-bar">
-        <div class="terminal-bar__dots">
-          <span class="terminal-bar__dot terminal-bar__dot--red" title="Close" tabindex="0" role="button" aria-label="Close terminal"></span>
-          <span class="terminal-bar__dot terminal-bar__dot--yellow"></span>
-          <span class="terminal-bar__dot terminal-bar__dot--green"></span>
-        </div>
-        <span class="terminal-bar__title">stephen@lyons:~$</span>
-      </div>
-      <div class="terminal-body" id="terminal-body"></div>
-      <div style="padding: 0 1.25rem 1rem; display: flex; align-items: center;">
-        <span class="terminal-prompt">stephen@lyons:~$&nbsp;</span>
-        <input class="terminal-input" id="terminal-input" type="text" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Terminal input">
-      </div>
-    </div>
-    ${termDrips()}
-    </div>
-  `;
+<div class="terminal-wrap">
+<div class="terminal-panel">
+<div class="terminal-bar">
+<div class="terminal-bar__dots">
+<span class="terminal-bar__dot terminal-bar__dot--red" title="Close" tabindex="0" role="button" aria-label="Close terminal"></span>
+<span class="terminal-bar__dot terminal-bar__dot--yellow"></span>
+<span class="terminal-bar__dot terminal-bar__dot--green"></span>
+</div>
+<span class="terminal-bar__title">stephen@lyons:~$</span>
+</div>
+<div class="terminal-body" id="terminal-body"></div>
+<div style="padding: 0 1.25rem 1rem; display: flex; align-items: center;">
+<span class="terminal-prompt">stephen@lyons:~$&nbsp;</span>
+<input class="terminal-input" id="terminal-input" type="text" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Terminal input">
+</div>
+</div>
+${termDrips()}
+</div>`;
 
     document.body.appendChild(overlay);
 
     popupBody = overlay.querySelector<HTMLDivElement>('#terminal-body')!;
     inputEl = overlay.querySelector<HTMLInputElement>('#terminal-input')!;
 
-    const redDot = overlay.querySelector<HTMLElement>('.terminal-bar__dot--red')!;
-    const yellowDot = overlay.querySelector<HTMLElement>('.terminal-bar__dot--yellow')!;
-    const greenDot = overlay.querySelector<HTMLElement>('.terminal-bar__dot--green')!;
-    redDot.addEventListener('click', closeTerminal);
-    yellowDot.addEventListener('click', closeTerminal);
-    greenDot.addEventListener('click', closeTerminal);
-    redDot.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') closeTerminal();
-    });
+    // Any of the three window dots closes it; the red one is the keyboard-reachable button.
+    for (const dot of overlay.querySelectorAll('.terminal-bar__dot'))
+        dot.addEventListener('click', closeTerminal);
+    overlay
+        .querySelector<HTMLElement>('.terminal-bar__dot--red')!
+        .addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') closeTerminal();
+        });
 
     overlay.addEventListener('click', (e) => {
         if (e.target === overlay) closeTerminal();
@@ -297,9 +298,14 @@ function resetOverlayViewport(): void {
     overlay.style.height = '';
 }
 
+/** What had focus when the terminal opened: focus goes back there when it closes (R89, WCAG 2.4.3). */
+let opener: HTMLElement | null = null;
+
 function openTerminal(): void {
     if (isOpen) return;
     isOpen = true;
+    const active = document.activeElement;
+    opener = active instanceof HTMLElement && active !== document.body ? active : null;
     overlay.classList.add('active');
     inputEl.value = '';
     syncOverlayToViewport();
@@ -312,6 +318,13 @@ function closeTerminal(): void {
     overlay.classList.remove('active');
     resetOverlayViewport();
     if (streamTimer) clearTimeout(streamTimer);
+    // Focus left inside the hidden dialog would swallow the next keypress. Return it to the opener
+    // if it's still on the page; otherwise let it go back to the document.
+    const back = opener;
+    opener = null;
+    if (!overlay.contains(document.activeElement)) return;
+    if (back?.isConnected) back.focus({ preventScroll: true });
+    else (document.activeElement as HTMLElement | null)?.blur();
 }
 
 function toggleTerminal(): void {
@@ -614,11 +627,7 @@ function cmdTheme(args: string[], outputEl: HTMLElement, onDone?: () => void): v
     if (t.id === DEFAULT_THEME) document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', t.id);
     appendLine(outputEl, `Theme switched to ${t.label}.`, 'accent');
-    try {
-        localStorage.setItem(THEME_KEY, t.id);
-    } catch {
-        /* noop */
-    }
+    writeStore('local', THEME_KEY, t.id);
     onDone?.();
 }
 
@@ -645,12 +654,7 @@ function cmdStyle(args: string[], outputEl: HTMLElement, onDone?: () => void): v
     else root.removeAttribute('data-title-style');
     const label = TITLE_STYLES.find((st) => st.id === s)!.label;
     appendLine(outputEl, `Headings now in ${label}.`, 'accent');
-    try {
-        if (s === 'wild') localStorage.setItem(TITLE_STYLE_KEY, 'wild');
-        else localStorage.removeItem(TITLE_STYLE_KEY);
-    } catch {
-        /* noop */
-    }
+    writeStore('local', TITLE_STYLE_KEY, s === 'wild' ? 'wild' : null);
     onDone?.();
 }
 
@@ -756,5 +760,3 @@ if (document.readyState === 'loading') {
 } else {
     init();
 }
-
-export {};

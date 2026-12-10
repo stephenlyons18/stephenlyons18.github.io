@@ -365,13 +365,21 @@ function darkOf(fill: Uint8Array[], box: Uint8Array[]): Uint8Array[] {
     for (let y = 0; y < H; y++) {
         let first = -1;
         let last = -1;
-        for (let x = 0; x < W; x++) if (fill[y]![x]) ((first = first < 0 ? x : first), (last = x));
+        for (let x = 0; x < W; x++)
+            if (fill[y]![x]) {
+                if (first < 0) first = x;
+                last = x;
+            }
         for (let x = first + 1; x < last; x++) if (empty(x, y)) dark[y]![x] = 1;
     }
     for (let x = 0; x < W; x++) {
         let first = -1;
         let last = -1;
-        for (let y = 0; y < H; y++) if (fill[y]![x]) ((first = first < 0 ? y : first), (last = y));
+        for (let y = 0; y < H; y++)
+            if (fill[y]![x]) {
+                if (first < 0) first = y;
+                last = y;
+            }
         for (let y = first + 1; y < last; y++) if (empty(x, y)) dark[y]![x] = 1;
     }
     return dark;
