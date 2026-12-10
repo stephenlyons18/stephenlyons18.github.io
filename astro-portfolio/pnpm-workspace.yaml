@@ -1,3 +1,20 @@
+# Supply-chain policy (OWASP A03:2025). pnpm applies these when it resolves versions (pnpm add / update /
+# a lockfile change), not to entries already in the lockfile. CI installs with --frozen-lockfile.
+
+# A version must be a day old before it can be installed: most hijacked releases are found and pulled
+# within hours. Minutes. To take an urgent security fix sooner, add it to minimumReleaseAgeExclude.
+minimumReleaseAge: 1440
+
+# Refuse a version published with weaker provenance than an earlier one (e.g. a release with npm
+# provenance followed by one without): the signature of a stolen publish token.
+trustPolicy: no-downgrade
+
+# Only our own package.json may point at git or tarball URLs; transitive deps come from the registry.
+blockExoticSubdeps: true
+
+# A new dependency with an install script fails the install until it is reviewed and listed below.
+strictDepBuilds: true
+
 # Packages allowed to run install scripts (native binaries).
 onlyBuiltDependencies:
   - '@parcel/watcher'
@@ -5,12 +22,18 @@ onlyBuiltDependencies:
   - sharp
   - unrs-resolver
 
-# Security pins for transitive deps whose parents haven't released a fix yet (see issue #20).
-# Drop an entry once `pnpm why <pkg>` shows the parent already requires the patched range.
+# Security pins for transitive deps whose parents still allow a vulnerable range. Each says which
+# parent and which advisories. Drop one once `pnpm why <pkg>` shows every parent requires the fix.
 overrides:
-  # astro > svgo 4.1.0 still requires css-what ^7; 8.1.0 fixes GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942,
-  # GHSA-9j36-46c5-8qff with the same API (ESM-only). Drop once svgo depends on ^8.1.
+  # svgo 4.1.0 and css-select 6.0.0 (via astro) require ^7. 8.1.0 fixes GHSA-4x64-245j-54h4,
+  # GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff with the same API (ESM-only).
   css-what: '>=8.1.0'
+  # @astrojs/react 6.0.6 requires ^5.8.1, which allows 5.8.1-5.9.2: GHSA-j22f-vq7h-c4qm,
+  # GHSA-mcm9-63f2-9j32, GHSA-r9w8-h9r3-54w4, GHSA-x5rw-q4pp-hg5g (high) and four lower. astro itself
+  # requires ^6.0.4.
   devalue: '>=5.9.4'
+  # @astrojs/internal-helpers 0.11.0 (via @astrojs/react 6) requires ^1.6.0: GHSA-7w5x-hrqm-74c2 (high),
+  # GHSA-r4xh-jqrq-34v2. Everything else already requires ^1.9.1.
   smol-toml: '>=1.9.0'
+  # css-tree 2.2.1 (via svgo > csso) requires ^1.0.1: GHSA-68fv-2mgg-jv7q (high), event-loop DoS.
   source-map-js: '>=1.2.2'
