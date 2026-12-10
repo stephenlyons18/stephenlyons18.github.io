@@ -550,20 +550,21 @@ interface Layout {
     x0: number;
 }
 function layout(cols: number, rows: number, ratio: number, under: number, gapK: number): Layout {
-    const ground = Math.max(3, Math.round(rows * 0.11));
-    const room = rows - ground - 4;
-    const Hh = Math.max(4, Math.floor(room / (1 + under)));
-    const Hw = Math.floor((cols - 6) / (ratio + 2 * gapK));
-    const H = Math.max(
-        4,
-        Math.min(Hh, Math.max(Hw, Math.min(Hh, Math.max(24, Math.round(rows * 0.27))))),
-    );
+    // The car is the canvas (R96): a quarter of the board is sky (the skyline stays), a thin
+    // strip is track and ballast, the rest is the car and its trucks, at a real car's proportions.
+    const ground = Math.max(3, Math.round(rows * 0.08));
+    const skyRows = Math.max(3, Math.round(rows * 0.26));
+    const H = Math.max(4, Math.floor((rows - ground - skyRows) / (1 + under)));
     const L = Math.round(H * ratio);
     const gap = Math.max(2, Math.round(H * gapK));
     const rail = Math.min(rows - 1, rows - ground);
     const top = rail - Math.round(H * (1 + under));
-    // A whole car fits: centre it. Otherwise show its near end, with the gap and the car before.
-    const x0 = L + 2 * gap + 4 <= cols ? Math.floor((cols - L) / 2) : Math.round(cols * 0.3);
+    // A whole car fits: centre it. Usually it doesn't: it runs off the right, and the gap and the
+    // end of the car before stay in view on the left, so it still reads as a train.
+    const x0 =
+        L + 2 * gap + 4 <= cols
+            ? Math.floor((cols - L) / 2)
+            : gap + Math.max(2, Math.round(cols * (cols < 120 ? 0.22 : 0.06)));
     return { H, L, gap, top, rail, x0 };
 }
 
