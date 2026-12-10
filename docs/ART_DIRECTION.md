@@ -266,7 +266,13 @@ the visitor puts it there.
     and longer, faster, fatter ones: about 4–20 cells for a 1s hold, ~30 for 2s, ~65 for 4s.
   - Head speed ≈ K·(paint − pin)^⅔, capped at ~130px/s, eased (no jumps), slowed by smooth wall roughness at
     "catches" without stopping; every row of stem costs paint; below the pin it creeps to a stop.
-  - A 1-cell stem ending in the site's teardrop bead (`▗█▖` / `▟█▙` / `▜█▛`), sized by the paint left.
+  - The stem ends in the site's teardrop bead (`▗█▖` / `▟█▙` / `▜█▛`), sized by the paint left.
+  - **Drips v2 (R77, user direction 2026-12-10):** runs **taper** with the paint they carry: a fat run leaves a
+    1½-cell stem, then one cell, then a one-dot thread (cheaper per row, so tails run on) before the bead. A run
+    through **wet paint** takes some along (it grows) and slides faster than over dry wall, which catches it. Drips
+    run in their own colour, over other paint (layers). **Flow** sets the viscosity: **Thick** (creeps, stops short),
+    **Normal**, **Thin** (faster, further). The menu's test patch holds the can at three points and runs the drips to
+    rest, so Drips and Flow show what they do before you paint.
 - **Touch:** scrolling never paints. In paint mode one finger sprays and two fingers scroll.
 - **Exceptions (user OK, 2026-10-30):** paint may sit over body copy and controls (the visitor painted it; it fades
   by default and Clear wipes it). Its rAF loop is allowed only while a can is held, a drip runs or paint fades, and

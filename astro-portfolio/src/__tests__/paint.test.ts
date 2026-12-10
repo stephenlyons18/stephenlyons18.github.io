@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import {
     CAPS,
     DRIPS,
+    FLOWS,
     PAINT_DEFAULTS,
     PAINT_TOKENS,
     SIZE,
@@ -13,7 +14,10 @@ import {
 } from '../data/paint';
 import {
     BL,
+    BR,
     CAP_PROFILES,
+    TL,
+    TR,
     LEVEL_MASK,
     FLOW_REF_R,
     capDist,
@@ -21,6 +25,7 @@ import {
     capFlow,
     capIconCells,
     cellsToSvg,
+    dotCount,
     cssToHex,
     hexToPixel,
     levelOf,
@@ -28,7 +33,16 @@ import {
     stamp,
 } from '../lib/paint/spray';
 import { CELL_BYTES, CHUNK_ROWS, FADE, HOLD, Surface, fadeAt } from '../lib/paint/surface';
-import { Drips, PIN, beadShape, roughness, terminal } from '../lib/paint/drips';
+import {
+    Drips,
+    FAT_VOL,
+    PIN,
+    THIN_VOL,
+    beadShape,
+    roughness,
+    stemShape,
+    terminal,
+} from '../lib/paint/drips';
 import { rng } from '../lib/ansi/grid';
 
 const css = readFileSync(new URL('../styles/global.css', import.meta.url), 'utf8');
@@ -411,9 +425,17 @@ describe('layers (R75): paint over paint always shows on top', () => {
 });
 
 /** Hold the can still over one cell for `secs`, as paint.ts does each frame. */
-function hold(secs: number, threshold = 2.4, size = 3) {
+function hold(
+    secs: number,
+    threshold = 2.4,
+    size = 3,
+    viscosity = { speed: 1, stem: 1 },
+    keep = false,
+) {
     const s = new Surface(40, 400);
+    s.fading = !keep;
     const drips = new Drips(s);
+    drips.viscosity = viscosity;
     const col = s.colorIndex('#ff00ff');
     const r = rng(3);
     const cap = CAP_PROFILES.soft;
@@ -489,6 +511,88 @@ describe('drips', () => {
         expect(beadShape(0.2, true)).toHaveLength(1);
         expect(beadShape(PIN, true)).toHaveLength(5);
         expect(beadShape(3, true)).toHaveLength(7);
+    });
+});
+
+describe('drips v2 (R77)', () => {
+    test('stems taper with the paint a run carries: fat, one cell, a one-dot thread', () => {
+        const fat = stemShape(FAT_VOL, 1);
+        const full = stemShape(THIN_VOL, 1);
+        const thread = stemShape(THIN_VOL - 0.1, -1);
+        expect(fat.cells).toEqual([
+            [0, 15],
+            [1, TL | BL],
+        ]);
+        expect(full.cells).toEqual([[0, 15]]);
+        expect(thread.cells).toHaveLength(1);
+        expect(dotCount(thread.cells[0]![1])).toBe(2);
+        // A thinner stem costs less per row, so tails run on.
+        expect(thread.cost).toBeLessThan(full.cost);
+        expect(full.cost).toBeLessThan(fat.cost);
+    });
+
+    test('a long hold leaves a run that is solid near the top and a thread at its tail', () => {
+        const { runs, lowest } = hold(2.5, 2.4, 3, undefined, true);
+        const s = runs.surface;
+        const masks = new Map<string, number>();
+        s.update(9, (c, x, y, m) => masks.set(`${x},${c.index * CHUNK_ROWS + y}`, m));
+        let thread = 0;
+        let solid = 0;
+        for (const [k, m] of masks) {
+            const y = Number(k.split(',')[1]);
+            if (y < 30) continue; // below the blob: stem only
+            if (m === 15) solid++;
+            else if (dotCount(m) === 2 && (m === (TL | BL) || m === (TR | BR))) thread++;
+        }
+        expect(lowest).toBeGreaterThan(30);
+        expect(solid).toBeGreaterThan(0);
+        expect(thread).toBeGreaterThan(0);
+    });
+
+    test('a run through wet paint takes some along and runs further than on dry wall', () => {
+        const run = (wetBelow: boolean) => {
+            const s = new Surface(5, 200);
+            const d = new Drips(s);
+            const col = s.colorIndex('#ff00ff');
+            if (wetBelow) for (let y = 10; y < 40; y++) s.deposit(2, y, 0.2, 1.2, col, 0);
+            d.overflow(2, 5, 3, col);
+            // Paint time barely moves, so the wet paint below can't dry before the run gets there.
+            let t = 0;
+            for (let i = 0; i < 60 * 20 && d.step(1 / 60, (t += 1 / 60) * 0.001); i++);
+            let low = 0;
+            s.update(
+                t * 0.001,
+                (c, x, y, m) => m && (low = Math.max(low, c.index * CHUNK_ROWS + y)),
+            );
+            return { low, wetLeft: s.wetAt(2, 20, t * 0.001) };
+        };
+        const dry = run(false);
+        const wet = run(true);
+        expect(wet.low).toBeGreaterThan(dry.low + 5);
+        // It took paint with it: the cells it ran through are drier than the 1.2 put there.
+        expect(wet.wetLeft).toBeLessThan(1.2);
+    });
+
+    test('wet paint can be read and taken, and dries on its own clock', () => {
+        const s = new Surface(3, 3);
+        s.deposit(1, 1, 0, 2, 1, 0);
+        expect(s.wetAt(1, 1, 0)).toBeCloseTo(2);
+        expect(s.takeWet(1, 1, 0, 0.25)).toBeCloseTo(0.5);
+        expect(s.wetAt(1, 1, 0)).toBeCloseTo(1.5);
+        expect(s.wetAt(1, 1, 5)).toBeLessThan(0.1);
+        expect(s.wetAt(0, 0, 0)).toBe(0);
+        expect(s.takeWet(-1, 0, 0, 1)).toBe(0);
+    });
+
+    test('flow: thin paint runs further than normal, normal further than thick', () => {
+        const by = Object.fromEntries(FLOWS.map((f) => [f.id, f]));
+        const thick = hold(1.5, 2.4, 3, by.thick).lowest;
+        const normal = hold(1.5, 2.4, 3, by.normal).lowest;
+        const thin = hold(1.5, 2.4, 3, by.thin).lowest;
+        expect(thin).toBeGreaterThan(normal);
+        expect(normal).toBeGreaterThan(thick);
+        expect(readSettings(JSON.stringify({ flow: 'thin' })).flow).toBe('thin');
+        expect(readSettings(JSON.stringify({ flow: 'goo' })).flow).toBe(PAINT_DEFAULTS.flow);
     });
 });
 

@@ -49,7 +49,8 @@ Press **Ctrl+K** / **⌘K** (or the `>_` button) on any page; the homepage hero 
 
 The can in the bottom-right corner (or **P**) switches paint mode on; **Esc**, **P** or the can again switch it off.
 The sliders button beside it opens the menu: colour (the theme's palette, a colour wheel or a hex), cap, width
-(each cap's real line width, like distance from the wall), drips (off / some / lots), keep paint, and clear.
+(each cap's real line width, like distance from the wall), drips (off / some / lots), flow (thick / normal /
+thin paint), keep paint, and clear. Drips taper as they run and pick up wet paint on the way.
 **Shift + scroll** or **[ ]** change the width. A pen's pressure sets the flow. On touch, one finger
 sprays and two fingers scroll; with paint off, nothing you do paints.
 

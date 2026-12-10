@@ -7,12 +7,11 @@
  *
  * The menu is a native popover like the accessibility menu: top layer, light dismiss, Escape.
  */
-import { CAPS, DRIPS, PAINT_DEFAULTS, PAINT_TOKENS, SIZE, widthLabel } from '../data/paint';
+import { CAPS, DRIPS, FLOWS, PAINT_DEFAULTS, PAINT_TOKENS, SIZE, widthLabel } from '../data/paint';
 import { ICON_H, ICON_W, capIconCells, cellsToSvg } from '../lib/paint/spray';
 
 // Each cap's icon is a short stroke sprayed with that cap, drawn here at build time.
-const icon = (id: (typeof CAPS)[number]['id']) =>
-    cellsToSvg(capIconCells(id), ICON_W, 'paint-cap__icon', ICON_H);
+const icon = (id: (typeof CAPS)[number]['id']) => cellsToSvg(capIconCells(id), ICON_W, '', ICON_H);
 ---
 
 <div class="paint-kit" data-paint-kit>
@@ -85,12 +84,12 @@ const icon = (id: (typeof CAPS)[number]['id']) =>
         </li>
     </ul>
 
-    <!-- A test patch in the current colour, cap and size, drawn by the same engine. -->
+    <!-- A test patch in the current colour, cap, width, drips and flow, drawn by the same engine. -->
     <canvas
         class="paint-preview"
         data-paint-preview
         width="120"
-        height="28"
+        height="64"
         aria-hidden="true"
     ></canvas>
 
@@ -140,7 +139,7 @@ const icon = (id: (typeof CAPS)[number]['id']) =>
         <legend class="paint-group__label">Cap</legend>
         <div class="paint-caps">
             {CAPS.map((c) => (
-                <label class="paint-opt paint-cap" title={c.desc}>
+                <label class="paint-opt paint-cap">
                     <input
                         type="radio"
                         name="paint-cap"
@@ -152,6 +151,9 @@ const icon = (id: (typeof CAPS)[number]['id']) =>
                 </label>
             ))}
         </div>
+        <p class="paint-group__hint" data-paint-cap-hint>
+            {CAPS.find((c) => c.id === PAINT_DEFAULTS.cap)!.desc}
+        </p>
     </fieldset>
 
     <div class="paint-group">
@@ -172,7 +174,7 @@ const icon = (id: (typeof CAPS)[number]['id']) =>
             data-paint-size
         />
         <p class="paint-group__hint">
-            Like distance from the wall: closer is tight and heavy, farther is wide and light.
+            Like distance from the wall: closer is tight and heavy, farther is wide and light.{' '}
             <span class="only-kbd">Or hold Shift and scroll over the page, or press [ and ].</span>
         </p>
     </div>
@@ -187,6 +189,24 @@ const icon = (id: (typeof CAPS)[number]['id']) =>
                 </label>
             ))}
         </div>
+    </fieldset>
+
+    <fieldset class="paint-group">
+        <legend class="paint-group__label">Flow</legend>
+        <div class="paint-seg">
+            {FLOWS.map((f) => (
+                <label class="paint-opt">
+                    <input
+                        type="radio"
+                        name="paint-flow"
+                        value={f.id}
+                        checked={f.id === PAINT_DEFAULTS.flow}
+                    />
+                    <span>{f.label}</span>
+                </label>
+            ))}
+        </div>
+        <p class="paint-group__hint">Thin runs fast and far; thick creeps and stops short.</p>
     </fieldset>
 
     <ul class="paint-menu__list">
