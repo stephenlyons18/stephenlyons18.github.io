@@ -12,7 +12,7 @@
     "build:local": "pnpm test && pnpm build",
     "test": "vitest run",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "astro sync && tsc --noEmit",
     "test:watch": "vitest",
     "e2e": "playwright test",
     "preview": "astro preview",

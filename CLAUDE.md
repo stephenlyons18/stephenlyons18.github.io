@@ -116,7 +116,7 @@ All of these are cheap, so run them. Don't hand back unverified work.
 pnpm install --frozen-lockfile  # ~5s
 pnpm test           # Vitest unit tests, <1s. Data integrity + build-time art generators.
 pnpm lint           # Oxlint (.oxlintrc.json), warnings fail. A disable comment names its rule and says why.
-pnpm typecheck      # tsc --noEmit over every .ts/.tsx (astro check doesn't support TypeScript 7 yet).
+pnpm typecheck      # astro sync (Astro's generated types), then tsc --noEmit over every .ts/.tsx (astro check doesn't support TypeScript 7 yet).
 pnpm build          # ~4s. esbuild scripts → astro build → postbuild.mjs (relative paths, CSP meta)
 pnpm e2e            # Playwright vs the built site, 3 device projects (desktop/laptop/mobile). Build first.
 pnpm format         # Prettier (config: .prettierrc.json). CI runs format:check.
