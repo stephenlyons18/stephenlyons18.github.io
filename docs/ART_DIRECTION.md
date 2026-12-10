@@ -308,9 +308,12 @@ keeps it, and exports it as an image. Opened from the paint menu, never from the
 - **Tooth:** each cell records how much spray sticks: mortar ~0.6, cracks 0.15, gate grooves 0.55, water 0.
   Light coats let the texture show through; more passes cover it.
 
-**Spots v2 (R95, user direction 2026-12-10: "not immediately clear that it is a train"):** vehicles are shown
-whole, small enough to see their silhouette, on a track in a night yard (a skyline with lit windows and water
-tanks, yard lights on poles, ballast, a weed or two); on a phone, a car's end and the gap to the next. Shading uses
+**Spots v2 (R95, user direction 2026-12-10: "not immediately clear that it is a train"):** vehicles stand on a
+track in a night yard (a skyline with lit windows and water tanks, yard lights on poles, ballast, a weed or two),
+with the car's end, the coupler gap and the car before always in view. **R96 (user direction 2026-12-10: more
+canvas, less sky):** the car is sized from the board's height, at a real car's proportions: about a quarter of the
+board is sky (the skyline stays), a thin strip is track, the rest is the car and its trucks. It runs off the right
+edge, so the side is as big as the screen allows, the way a whole-car piece fills a car. Shading uses
 **tone ramps** (`STEEL`, `GREY`, `FREIGHT`): a shade lands between two neighbouring slots at one of the dither's
 levels, with a little noise per cell, so curved roofs, wheels and sheen are gradients in `░ ▒ ▓ █`, still only the
 theme's tokens. Text is a 3 × 5 stencil font at cell size. A wheel is a bright tread round a dark plate, which
