@@ -99,8 +99,10 @@ that builds or tests.
 Node ≥ 22.12 (CI uses 22; newer works locally), **pnpm** (version pinned by `packageManager`; use `corepack
 enable` or a matching global pnpm), `gh` with `repo`, `workflow` and `project` scopes. Never use npm or yarn
 here, and never commit a `package-lock.json`. Install scripts are allow-listed in `pnpm-workspace.yaml`
-(`onlyBuiltDependencies`), which also holds security `overrides`. Each override says why; drop it once the
-parent ships the fix.
+(`onlyBuiltDependencies`, with `strictDepBuilds` failing the install on an unlisted one), which also holds security
+`overrides` (each names its parent and advisories; drop it once the parent ships the fix) and the supply-chain policy:
+a version must be a day old (`minimumReleaseAge`), keep its provenance (`trustPolicy: no-downgrade`), and come from
+the registry unless it's a direct dependency (`blockExoticSubdeps`).
 
 Playwright needs Chromium: `pnpm exec playwright install chromium`. On a Linux/WSL box without sudo, Chromium
 can fail with `libnspr4.so`/`libnss3.so` missing. Unpack those `.deb`s to a local dir and export
@@ -221,7 +223,7 @@ pnpm preview        # serve dist/
 
 | Workflow           | Trigger                        | Does                                                                         |
 | ------------------ | ------------------------------ | ---------------------------------------------------------------------------- |
-| `ci.yml`           | PRs to main (site/workflow changes) | audit (critical fails), unit tests, format check, build, e2e ×3 devices; pnpm + Chromium cached |
+| `ci.yml`           | PRs to main (site/workflow changes) | audit (high fails), unit tests, format check, build, e2e ×3 devices; pnpm + Chromium cached |
 | `deploy.yml`       | push to main, manual           | build → `build` branch via git worktree; rolls back on failure               |
 | `health-check.yml` | after a successful deploy      | curls every page on stephenlyons.dev                                         |
 | `trufflehog.yml`   | after a successful deploy      | secret scan of `main` and `build` history                                    |
