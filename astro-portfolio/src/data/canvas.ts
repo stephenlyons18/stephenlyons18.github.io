@@ -36,7 +36,7 @@ export const SURFACES: SurfaceInfo[] = [
     {
         id: 'concrete',
         label: 'Concrete',
-        desc: 'A freeway wall: poured panels, form-tie holes, cracks and water stains.',
+        desc: 'A retaining wall poured in lifts: tie holes, cracks, spalls and stains.',
         absorb: 0.45,
         slip: 0.8,
         slope: 1,
@@ -44,7 +44,7 @@ export const SURFACES: SurfaceInfo[] = [
     {
         id: 'boxcar',
         label: 'Boxcar',
-        desc: 'A freight boxcar on a siding: side posts, rivets, a sliding door, rust.',
+        desc: 'A freight boxcar in the yard: ribbed sides, a sliding door, stencils, ladders.',
         absorb: 0.05,
         slip: 1.1,
         slope: 1,
@@ -52,7 +52,7 @@ export const SURFACES: SurfaceInfo[] = [
     {
         id: 'subway',
         label: 'Subway car',
-        desc: 'Fluted steel, a band of windows and doors: where the old yards painted.',
+        desc: 'A stainless subway car in the yard at night: where the old writers painted.',
         absorb: 0,
         slip: 1.2,
         slope: 1,

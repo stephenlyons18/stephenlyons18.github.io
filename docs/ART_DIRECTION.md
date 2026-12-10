@@ -291,9 +291,9 @@ keeps it, and exports it as an image. Opened from the paint menu, never from the
 | Spot | Why it's a spot | What's drawn |
 | --- | --- | --- |
 | **Brick wall** | The default wall of every city; the site's own wall is brick. | Running bond (7 × 2-cell bricks, 1-cell recessed mortar), chips, crumbled mortar; worn walls get **buff** patches (flat grey rolled over old tags). |
-| **Concrete** | Freeway noise walls and underpasses are now the most common walls to find graffiti on. | Poured panels on a 48 × 32 grid, form-tie holes, pits, cracks, water stains; wrecked walls spall. |
-| **Boxcar** | Freight cars sit on sidings for long periods and carry pieces for years; boxcar monikers predate spray graffiti. | Side posts with a lit edge and rivets, a ribbed sliding door, top chord and sill, rust patches and streaks, wheels, track. |
-| **Subway car** | The canvas of the 1970s–80s yards, until the clean-train programme ended it in 1989. | Fluted stainless lower panels, a band of windows with a reflection, double doors, scratched glass, grime toward the bottom. |
+| **Concrete** | Freeway noise walls and underpasses are now the most common walls to find graffiti on. | Board-formed, poured in lifts (a lift line every 36 rows, a control joint every 96 cells), form-tie holes on a 12-cell grid (some plugged, some bleeding rust), aggregate and bug holes. Cracks start at ties and lift lines, wander down, branch and taper, and stop at control joints; worn walls craze (a fine polygon net), spall (a hollow lit from above, rebar and its rust in the deep ones) and grow white efflorescence under cracks; buffs are flat coats. |
+| **Boxcar** | Freight cars sit on sidings for long periods and carry pieces for years; boxcar monikers predate spray graffiti. | The **whole car** where the screen is wide enough (the neighbours' ends either side): ribbed sides (each post lit and shadowed), a sliding door on its tracks with latch rods, made-up stencils (five-letter marks, so never a real railroad's), capacity data, a black data panel, reflective squares, ladders and stirrups, the brake wheel, the air reservoir, three-piece trucks with their spring nests, knuckle couplers. Wear: rust patches and streaks, a repainted patch behind the marks, ghosts of buffed tags. |
+| **Subway car** | The canvas of the 1970s–80s yards, until the clean-train programme ended it in 1989. | The **whole car** where it fits: a curved roof with its rain gutter, four door pairs (rubber edges, door windows), windows lit from inside (ceiling lights, seat backs, grab poles, glare), a route bullet and destination sign, car numbers, fluted steel under the belt rail, equipment boxes, trucks with springs, the gangway, chains and coupler. Wear: grime toward the bottom, scratched glass, ghosts of buffed tags. |
 | **Storm channel** | The concrete flood channels of Los Angeles, lined in the 1930s after the 1938 flood: miles of sloped grey wall. | A chain-link fence and coping, the sloped wall with joints, outfall pipes with stains, a waterline band, the floor and a trickle of water. |
 | **Roll-down gate** | Storefront shutters, down after closing, long a canvas (and the reason New York phased out solid gates). | Slats (a lit lip, the face, a groove), guide rails, a lock bar, brick piers between storefronts, rust, grime. |
 
@@ -307,6 +307,14 @@ keeps it, and exports it as an image. Opened from the paint menu, never from the
   Pink (`--accent`) is never used in a spot.
 - **Tooth:** each cell records how much spray sticks: mortar ~0.6, cracks 0.15, gate grooves 0.55, water 0.
   Light coats let the texture show through; more passes cover it.
+
+**Spots v2 (R95, user direction 2026-12-10: "not immediately clear that it is a train"):** vehicles are shown
+whole, small enough to see their silhouette, on a track in a night yard (a skyline with lit windows and water
+tanks, yard lights on poles, ballast, a weed or two); on a phone, a car's end and the gap to the next. Shading uses
+**tone ramps** (`STEEL`, `GREY`, `FREIGHT`): a shade lands between two neighbouring slots at one of the dither's
+levels, with a little noise per cell, so curved roofs, wheels and sheen are gradients in `░ ▒ ▓ █`, still only the
+theme's tokens. Text is a 3 × 5 stencil font at cell size. A wheel is a bright tread round a dark plate, which
+reads at any size.
 
 **Paint physics v3 (R94):** the paint feels the spot. All of it is pure code in `src/lib/paint/` (unit-tested);
 the page's paint is a smooth wall that soaks nothing, so it keeps its feel.

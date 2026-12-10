@@ -159,10 +159,32 @@ describe('surfaces', () => {
         }
     });
 
-    test('concrete joints sit on the panel grid', () => {
+    test('concrete: lift lines and control joints sit on the grid and take less paint', () => {
         const m = makeSurface('concrete', PANEL_W * 2 + 1, PANEL_H * 2 + 1, 4, 0);
-        expect(m.dot[PANEL_H * m.cols + 5]).toBe(SLOT.deep);
-        expect(m.dot[10 * m.cols + PANEL_W]).toBe(SLOT.deep);
+        const t = (x: number, y: number) => m.tooth[y * m.cols + x]!;
+        for (const x of [5, 40, PANEL_W + 7]) expect(t(x, PANEL_H)).toBeLessThan(170);
+        for (const y of [10, PANEL_H + 9]) expect(t(PANEL_W, y)).toBeLessThan(130);
+        // Form-tie holes on their grid: next to no paint gets in.
+        expect(t(6, 6)).toBeLessThan(60);
+    });
+
+    test('vehicles read as vehicles: wheels on the rail, stencils and signs', () => {
+        for (const id of ['boxcar', 'subway'] as const) {
+            const m = makeSurface(id, 320, 170, 3, 1);
+            let rail = -1;
+            for (let y = 0; y < m.rows && rail < 0; y++)
+                if ([...Array(m.cols).keys()].every((x) => m.dot[y * m.cols + x] === SLOT.glint))
+                    rail = y;
+            // Right above the rail, the wheels' treads (not sky) in a few places.
+            const above = [...Array(m.cols).keys()].filter(
+                (x) => m.level[(rail - 1) * m.cols + x]! > 0,
+            );
+            expect(above.length, id).toBeGreaterThan(4);
+            // The stencils: white reporting marks on the boxcar, the lit route bullet on the subway.
+            const want = id === 'boxcar' ? SLOT.glint : SLOT.water;
+            const solid = [...m.level.keys()].filter((i) => m.level[i] === 4 && m.dot[i] === want);
+            expect(solid.length, id).toBeGreaterThan(20);
+        }
     });
 
     test('storm channel: the water takes no paint', () => {
