@@ -19,6 +19,25 @@ test('terminal button opens the terminal and runs a command', async ({ page }) =
     await expect(page.locator(overlay)).not.toHaveClass(/active/);
 });
 
+// R89 (WCAG 2.4.3): closing the dialog puts focus back where it was, so the next key isn't lost in it.
+test('closing the terminal returns focus to the button that opened it', async ({ page }) => {
+    await page.goto('/about/');
+    const button = page.locator('.nav-terminal-btn');
+    const input = page.locator('#terminal-input');
+    for (const close of ['exit', 'Escape']) {
+        await button.focus();
+        await button.press('Enter');
+        await expect(page.locator(overlay)).toHaveClass(/active/);
+        await expect(input).toBeFocused();
+        if (close === 'exit') {
+            await input.fill('exit');
+            await input.press('Enter');
+        } else await input.press('Escape');
+        await expect(page.locator(overlay)).not.toHaveClass(/active/);
+        await expect(button, `focus after ${close}`).toBeFocused();
+    }
+});
+
 test('Ctrl+K works even before the lazily-loaded bundle has arrived', async ({
     page,
     isMobile,
