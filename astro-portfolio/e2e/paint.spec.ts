@@ -191,7 +191,7 @@ test.describe('mouse', () => {
         await page.mouse.wheel(0, -120);
         await page.mouse.wheel(0, -120);
         await page.keyboard.up('Shift');
-        await expect.poll(size).toBe(7);
+        await expect.poll(size).toBe(6); // the default width step 2, plus four
         expect(await page.evaluate(() => scrollY)).toBe(before);
         await expect(tip).toBeHidden();
         // Plain scrolling is untouched.
@@ -271,7 +271,14 @@ test.describe('mouse', () => {
         await expect(page.locator('input[name="paint-color"][value="custom"]')).toBeChecked();
         await hex.fill('nope');
         await expect(hex).toHaveAttribute('aria-invalid', 'true');
+        // Each cap reads its width as the line it makes (R76).
+        const width = page.locator('[data-paint-size-value]');
+        await page.locator('.paint-cap', { hasText: 'Jumbo' }).click();
+        await expect(width).toHaveText(/^\d+ cm line$/);
+        await page.locator('.paint-cap', { hasText: 'Needle' }).click();
+        await expect(width).toHaveText(/^0\.\d cm line$/);
         await page.locator('.paint-cap', { hasText: 'Block' }).click();
+        await expect(width).toHaveText(/^\d+ × \d+ cells$/);
         await page.locator('.paint-opt', { hasText: 'Lots' }).click();
         expect(
             await page.evaluate(() => JSON.parse(localStorage.getItem('sl-paint')!)),

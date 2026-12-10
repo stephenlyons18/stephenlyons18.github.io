@@ -1,11 +1,24 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { CAPS, DRIPS, PAINT_DEFAULTS, PAINT_TOKENS, SIZE, readSettings } from '../data/paint';
+import {
+    CAPS,
+    DRIPS,
+    PAINT_DEFAULTS,
+    PAINT_TOKENS,
+    SIZE,
+    capRadius,
+    farOf,
+    readSettings,
+    widthLabel,
+} from '../data/paint';
 import {
     BL,
     CAP_PROFILES,
     LEVEL_MASK,
+    FLOW_REF_R,
+    capDist,
     capExtent,
+    capFlow,
     capIconCells,
     cellsToSvg,
     cssToHex,
@@ -55,6 +68,108 @@ describe('paint data', () => {
         expect(readSettings(JSON.stringify({ color: 'red', size: -3 })).size).toBe(SIZE.min);
         expect(readSettings(JSON.stringify({ color: 'red' })).color).toBe(PAINT_DEFAULTS.color);
         expect(readSettings(JSON.stringify({ color: '--accent' })).color).toBe('--accent');
+    });
+});
+
+describe('caps and widths (R76)', () => {
+    test('the well-known caps are all there, with real width ranges', () => {
+        expect(CAPS.map((c) => c.label)).toEqual([
+            'Needle',
+            'Skinny',
+            'Soft',
+            'Fat',
+            'Jumbo',
+            'Chisel',
+            'Splatter',
+            'Block',
+        ]);
+        for (const c of CAPS) expect(c.cm[0]).toBeLessThan(c.cm[1]);
+        const cm = Object.fromEntries(CAPS.map((c) => [c.id, c.cm]));
+        // Thin to fat, as the cap charts have them.
+        expect(cm.needle![1]).toBeLessThanOrEqual(cm.skinny![1]);
+        expect(cm.skinny![1]).toBeLessThan(cm.fat![1]);
+        expect(cm.fat![1]).toBeLessThan(cm.jumbo![1]);
+        expect(cm.jumbo![1]).toBe(
+            Math.max(...CAPS.filter((c) => c.id !== 'block').map((c) => c.cm[1])),
+        );
+    });
+
+    test('width steps run through each cap’s range, end to end, always growing', () => {
+        for (const c of CAPS) {
+            expect(capRadius(c.id, SIZE.min)).toBeCloseTo(c.cm[0]);
+            expect(capRadius(c.id, SIZE.max)).toBeCloseTo(c.cm[1]);
+            for (let s = SIZE.min + 1; s <= SIZE.max; s++)
+                expect(capRadius(c.id, s)).toBeGreaterThanOrEqual(capRadius(c.id, s - 1));
+        }
+        expect(Number.isInteger(capRadius('block', 4))).toBe(true);
+        expect(widthLabel('needle', 1)).toBe('0.4 cm line');
+        expect(widthLabel('jumbo', SIZE.max)).toBe('24 cm line');
+        expect(widthLabel('block', 1)).toBe('1 × 1 cells');
+        expect([farOf(SIZE.min), farOf(SIZE.max)]).toEqual([0, 1]);
+    });
+
+    test('thin caps lay more paint per cell, wide (far) ones less; wet load less so', () => {
+        const needle = capFlow(capRadius('needle', 1));
+        const soft = capFlow(FLOW_REF_R);
+        const jumbo = capFlow(capRadius('jumbo', SIZE.max));
+        expect(soft).toEqual({ cover: 1, wet: 1 });
+        expect(needle.cover).toBeGreaterThan(soft.cover);
+        expect(needle.wet).toBeLessThan(needle.cover);
+        expect(jumbo.cover).toBeLessThan(soft.cover);
+        expect(jumbo.cover).toBeGreaterThan(0);
+        for (const c of CAPS)
+            expect(capFlow(capRadius(c.id, 1)).cover).toBeGreaterThanOrEqual(
+                capFlow(capRadius(c.id, SIZE.max)).cover,
+            );
+    });
+
+    test('old saved settings carry over: caps keep their ids, sizes clamp to the new steps', () => {
+        expect(readSettings(JSON.stringify({ cap: 'fat', size: 24 }))).toMatchObject({
+            cap: 'fat',
+            size: SIZE.max,
+        });
+        expect(readSettings(JSON.stringify({ cap: 'skinny' })).cap).toBe('skinny');
+    });
+
+    test('the chisel cap is a flat slot: thin along /, thick along \\', () => {
+        const cap = CAP_PROFILES.chisel;
+        // Along the nib (/) the spray reaches its full radius; across it, under a quarter.
+        expect(capDist(cap, 4, -4, 6)).toBeLessThan(1);
+        expect(capDist(cap, 1.5, 1.5, 6)).toBeGreaterThan(1);
+        const span = (dir: 1 | -1) => {
+            let n = 0;
+            stamp(cap, 6, rng(2), (dx, dy) => dx === dir * dy && n++);
+            return n;
+        };
+        expect(span(-1)).toBeGreaterThan(3 * span(1));
+    });
+
+    test('the needle stays on its line; the jumbo mists far past its core', () => {
+        const reach = (id: keyof typeof CAP_PROFILES, size: number) => {
+            let max = 0;
+            stamp(
+                CAP_PROFILES[id],
+                size,
+                rng(5),
+                (dx, dy) => (max = Math.max(max, Math.hypot(dx, dy))),
+            );
+            return max / size;
+        };
+        expect(reach('needle', 1)).toBeLessThanOrEqual(1);
+        expect(reach('jumbo', 10)).toBeGreaterThan(1.3);
+        // Held far, a round cap mists past its reach; the block pen never does.
+        let far = 0;
+        stamp(
+            CAP_PROFILES.soft,
+            4,
+            rng(1),
+            (dx, dy) => (far = Math.max(far, Math.hypot(dx, dy))),
+            1,
+        );
+        expect(far / 4).toBeGreaterThan(CAP_PROFILES.soft.reach);
+        let block = 0;
+        stamp(CAP_PROFILES.block, 3, rng(1), () => block++, 1);
+        expect(block).toBe(25);
     });
 });
 
@@ -331,8 +446,10 @@ function hold(secs: number, threshold = 2.4, size = 3) {
 
 describe('drips', () => {
     test('a quick pass never drips; holding still does', () => {
-        expect(hold(0.15).lowest).toBeLessThan(24);
-        expect(hold(1.5).lowest).toBeGreaterThan(26);
+        // A quick pass paints no lower than the spray itself reaches.
+        const reach = 20 + capExtent(CAP_PROFILES.soft, 3);
+        expect(hold(0.15).lowest).toBeLessThanOrEqual(reach);
+        expect(hold(1.5).lowest).toBeGreaterThan(reach + 2);
     });
 
     test('a longer hold runs further, and lots runs further than some', () => {
@@ -386,14 +503,16 @@ describe('cap icon svg', () => {
             2,
         );
         const d = /d="([^"]+)"/.exec(svg)![1]!;
-        // Replay the path: every run is "m dx dy h w v1 h-w z".
+        // Replay the path: "M0 .5", then every run is "m dx dy h w", a 1-unit stroke.
         const lit = new Set<string>();
         let x = 0;
         let y = 0;
-        for (const [, dx, dy, w] of d.matchAll(/[Mm](-?\d+) (-?\d+)h(\d+)v1h-\d+z/g)) {
+        expect(d.startsWith('M0 .5')).toBe(true);
+        for (const [, dx, dy, w] of d.matchAll(/m(-?\d+) (-?\d+)h(\d+)/g)) {
             x += Number(dx);
             y += Number(dy);
             for (let i = 0; i < Number(w); i++) lit.add(`${x + i},${y}`);
+            x += Number(w);
         }
         expect([...lit].sort()).toEqual(['0,0', '1,1', '2,0', '2,1', '3,0', '3,1'].sort());
     });

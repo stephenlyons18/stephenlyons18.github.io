@@ -41,38 +41,69 @@ export function levelOf(coverage: number): number {
 export const COVER_GAIN = 2.5;
 
 export interface Cap {
-    /** Coats per second at the centre while the button is held. */
+    /** Coats per second at the centre while the button is held (at the closest width). */
     flow: number;
     /** How far the stamp reaches, × the radius (overspray past the ring). */
     reach: number;
     /** Square instead of round (Chebyshev distance). */
     square?: boolean;
+    /**
+     * A flat chisel cap: the spray is an ellipse this many times as
+     * thin as it is long, its long axis on the / diagonal, so the line is thick or thin with the
+     * direction of the stroke.
+     */
+    chisel?: number;
     /** A pen: each pass lays coverage directly instead of building up over time. */
     pen?: boolean;
     /** Paint per cell at distance d (0 centre, 1 the ring) for one pass; `rnd` is 0..1. */
     profile(d: number, rnd: () => number): number;
 }
 
+/** A hard edge: full to `solid`, then a linear fall to nothing at `edge`. */
+const hard = (d: number, solid: number, edge: number) =>
+    d < solid ? 1 : Math.max(0, (edge - d) / (edge - solid));
+
+/*
+ * The caps (src/data/paint.ts CAPS), each after how the real one sprays. Flow is per cell, so a thin
+ * cap held still floods its few cells (and drips) where a fat one spreads the same can wide.
+ */
 export const CAP_PROFILES: Record<CapId, Cap> = {
-    // A round cone of droplets: dense core, a speckled falloff past the ring.
-    soft: {
-        flow: 5,
-        reach: 1.3,
-        profile: (d, rnd) => Math.exp(-d * d * 2.2) * (0.35 + 1.3 * rnd()),
-    },
-    // Even coverage across the ring, then a quick fade.
-    fat: {
-        flow: 4,
-        reach: 1.2,
-        profile: (d, rnd) => (d < 0.8 ? 1 : Math.max(0, (1.2 - d) / 0.4)) * (0.6 + 0.8 * rnd()),
-    },
-    // Tight and hard: half the radius, steep falloff, almost no overspray.
+    // A needle: one hard line of cells, heavy.
+    needle: { flow: 9, reach: 1, profile: (d, rnd) => hard(d, 0.6, 1) * (0.8 + 0.4 * rnd()) },
+    // Skinny: a crisp line, a little dithered edge.
     skinny: {
         flow: 7,
-        reach: 0.7,
-        profile: (d, rnd) => (d < 0.7 ? Math.exp(-d * d * 7) * (0.7 + 0.6 * rnd()) : 0),
+        reach: 1.1,
+        profile: (d, rnd) => (d < 1.1 ? Math.exp(-d * d * 2.5) * (0.7 + 0.6 * rnd()) : 0),
     },
-    // Sparse heavy flecks: few cells, lots of paint each (they're what runs first).
+    // Soft: a round cone of droplets, dense core, a speckled falloff past the ring.
+    soft: {
+        flow: 5,
+        reach: 1.35,
+        profile: (d, rnd) => Math.exp(-d * d * 2.2) * (0.35 + 1.3 * rnd()),
+    },
+    // Fat: even coverage across the ring, then a short clean edge.
+    fat: {
+        flow: 5,
+        reach: 1.15,
+        profile: (d, rnd) => hard(d, 0.85, 1.15) * (0.75 + 0.5 * rnd()),
+    },
+    // Jumbo: a wide flat core at high output, then a long misty overspray.
+    jumbo: {
+        flow: 16,
+        reach: 1.5,
+        profile: (d, rnd) =>
+            (d < 0.75 ? 1 : Math.exp(-(((d - 0.75) / 0.3) ** 2))) * (0.6 + 0.8 * rnd()) +
+            (d > 0.7 && rnd() < 0.08 ? 0.5 : 0),
+    },
+    // Chisel: a flat slot with a hard edge.
+    chisel: {
+        flow: 6,
+        reach: 1.05,
+        chisel: 0.22,
+        profile: (d, rnd) => hard(d, 0.8, 1.05) * (0.75 + 0.5 * rnd()),
+    },
+    // Splatter: sparse heavy flecks: few cells, lots of paint each (they're what runs first).
     splatter: {
         flow: 5,
         reach: 1.5,
@@ -82,29 +113,59 @@ export const CAP_PROFILES: Record<CapId, Cap> = {
     block: { flow: 6, reach: 1, square: true, pen: true, profile: () => 1 },
 };
 
+/** The radius flow is tuned at (the default soft cap, ~3 cells). */
+export const FLOW_REF_R = 3;
+
+/**
+ * How much paint a cell gets at a cap radius, relative to FLOW_REF_R: a stroke's coat is the can's
+ * output over (width × speed), so a thin cap lays a solid line where a wide one (or the same cap held
+ * farther from the wall) lands lighter. Coverage takes all of it; the wet load only its square root,
+ * so a needle covers at a normal speed but still needs a moment's pause to run.
+ */
+export function capFlow(r: number, cap?: Cap): { cover: number; wet: number } {
+    // A chisel sprays the same can through a much smaller area than a round cap of its length.
+    const eff = cap?.chisel ? r * Math.sqrt(cap.chisel) : r;
+    const k = Math.min(4, Math.max(0.35, FLOW_REF_R / Math.max(0.1, eff)));
+    return { cover: k, wet: Math.sqrt(k) };
+}
+
+/** A cell's distance from the cap's centre in radii (1 = on the ring). */
+export function capDist(cap: Cap, dx: number, dy: number, size: number): number {
+    if (cap.square) return Math.max(Math.abs(dx), Math.abs(dy)) / Math.max(1, size);
+    if (cap.chisel) {
+        const u = (dx - dy) * Math.SQRT1_2; // along the nib (/)
+        const v = (dx + dy) * Math.SQRT1_2;
+        return Math.hypot(u, v / cap.chisel) / size;
+    }
+    return Math.hypot(dx, dy) / size;
+}
+
 /** The radius a cap actually reaches in cells (Block's size 1 is one cell, size 2 is 3 × 3). */
-export function capExtent(cap: Cap, size: number): number {
-    return cap.square ? size - 1 : Math.max(1, Math.ceil(size * cap.reach));
+export function capExtent(cap: Cap, size: number, far = 0): number {
+    return cap.square ? size - 1 : Math.max(1, Math.ceil(size * (cap.reach + 0.4 * far)));
 }
 
 /**
  * One pass of the cap at a cell: calls `fn(dx, dy, w)` for every cell it touches, **bottom row
- * first** (paint runs from the bottom of a blob, so drips start there; see Drips.overflow).
+ * first** (paint runs from the bottom of a blob, so drips start there; see Drips.overflow). Held
+ * farther from the wall (`far` > 0) a round cap also mists a little past its ring.
  */
 export function stamp(
     cap: Cap,
     size: number,
     rnd: () => number,
     fn: (dx: number, dy: number, w: number) => void,
+    far = 0,
 ): void {
-    const R = capExtent(cap, size);
+    const mist = cap.pen || cap.square ? 0 : far;
+    const R = capExtent(cap, size, mist);
+    const reach = cap.reach + 0.4 * mist;
     for (let dy = R; dy >= -R; dy--)
         for (let dx = -R; dx <= R; dx++) {
-            const d = cap.square
-                ? Math.max(Math.abs(dx), Math.abs(dy)) / Math.max(1, size)
-                : Math.hypot(dx, dy) / size;
-            if (!cap.square && d > cap.reach) continue;
-            const w = cap.profile(d, rnd);
+            const d = capDist(cap, dx, dy, size);
+            if (!cap.square && d > reach) continue;
+            let w = cap.profile(d, rnd);
+            if (mist && rnd() < 0.06 * mist) w += 0.3;
             if (w > 0) fn(dx, dy, w);
         }
 }
@@ -132,29 +193,46 @@ export function hexToPixel(hex: string): number {
     return ((0xff << 24) | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0;
 }
 
+/** Icon grid for the cap menu: wide enough to show a short stroke. */
+export const ICON_W = 17;
+export const ICON_H = 11;
+/** Each cap's icon stroke radius, chosen so the icons read thin → fat like the caps do. */
+const ICON_SIZE: Record<CapId, number> = {
+    needle: 0.45,
+    skinny: 1,
+    soft: 1.9,
+    fat: 2,
+    jumbo: 3.2,
+    chisel: 3,
+    splatter: 2.6,
+    block: 1,
+};
+
 /**
- * A cap's icon for the menu, drawn at build time: one pass at a small size, deterministic,
- * as `[x, y, level]` cells on a size × size grid.
+ * A cap's icon for the menu, drawn at build time: a short S stroke sprayed with that cap at its
+ * icon size, deterministic, as `[x, y, level]` cells on an ICON_W × ICON_H grid.
  */
-export function capIconCells(id: CapId, grid = 11): [number, number, number][] {
+export function capIconCells(id: CapId): [number, number, number][] {
     const cap = CAP_PROFILES[id];
-    const c = (grid - 1) / 2;
+    const [W, H] = [ICON_W, ICON_H];
     let s = 0x9e3779b9;
     const rnd = () => (s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 2 ** 32;
-    const cov = new Float32Array(grid * grid);
-    const size = id === 'skinny' ? 6 : id === 'block' ? 3 : 4;
-    // Three passes build a soft cap up the way holding the button does; the pen needs one.
-    for (let pass = 0; pass < (cap.pen ? 1 : 3); pass++)
+    const cov = new Float32Array(W * H);
+    const size = ICON_SIZE[id];
+    const pad = Math.ceil(size) + 1;
+    for (let x = pad; x <= W - 1 - pad; x += 0.5) {
+        const y = (H - 1) / 2 - Math.sin(((x - pad) / (W - 1 - 2 * pad)) * Math.PI * 2) * 1.6;
         stamp(cap, size, rnd, (dx, dy, w) => {
-            const x = c + dx;
-            const y = c + dy;
-            if (x < 0 || y < 0 || x >= grid || y >= grid) return;
-            cov[y * grid + x]! += cap.pen ? w : Math.min(1, w * 0.45);
+            const cx = Math.round(x) + dx;
+            const cy = Math.round(y) + dy;
+            if (cx < 0 || cy < 0 || cx >= W || cy >= H) return;
+            cov[cy * W + cx]! += cap.pen ? w : w * 0.16 * capFlow(size, cap).cover;
         });
+    }
     const out: [number, number, number][] = [];
-    for (let y = 0; y < grid; y++)
-        for (let x = 0; x < grid; x++) {
-            const l = levelOf(Math.min(1, cov[y * grid + x]!));
+    for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+            const l = levelOf(Math.min(1, cov[y * W + x]!));
             if (l) out.push([x, y, l]);
         }
     return out;
@@ -162,12 +240,19 @@ export function capIconCells(id: CapId, grid = 11): [number, number, number][] {
 
 /**
  * Cells → an inline SVG of dither dots (2 per cell each way), crisp, coloured by currentColor. Dots
- * are merged into horizontal runs and written with relative moves, so an icon is a few hundred
- * bytes, not one command per dot.
+ * are merged into horizontal runs drawn as 1-unit strokes with relative moves, so an icon is a few
+ * hundred bytes, not one command per dot. The stroke colour comes from CSS (`.paint-cap__icon path`):
+ * the runs enclose no area, so fill never shows.
  */
-export function cellsToSvg(cells: [number, number, number][], grid: number, cls = ''): string {
+export function cellsToSvg(
+    cells: [number, number, number][],
+    grid: number,
+    cls = '',
+    rows = grid,
+): string {
     const n = grid * 2;
-    const lit = new Uint8Array(n * n);
+    const nh = rows * 2;
+    const lit = new Uint8Array(n * nh);
     for (const [x, y, l] of cells) {
         const m = LEVEL_MASK[l]!;
         if (m & TL) lit[y * 2 * n + x * 2] = 1;
@@ -175,18 +260,19 @@ export function cellsToSvg(cells: [number, number, number][], grid: number, cls 
         if (m & BL) lit[(y * 2 + 1) * n + x * 2] = 1;
         if (m & BR) lit[(y * 2 + 1) * n + x * 2 + 1] = 1;
     }
-    let d = '';
+    // Each run of lit dots is a 1-unit stroke along the middle of its row: a relative move from
+    // where the last run ended, then its length.
+    let d = 'M0 .5';
     let px = 0;
     let py = 0;
-    for (let y = 0; y < n; y++)
+    for (let y = 0; y < nh; y++)
         for (let x = 0; x < n; x++) {
             if (!lit[y * n + x] || (x > 0 && lit[y * n + x - 1])) continue;
             let w = 1;
             while (x + w < n && lit[y * n + x + w]) w++;
-            // After z the pen is back at the run's start, so the next move is relative to it.
-            d += `${d ? 'm' : 'M'}${x - px} ${y - py}h${w}v1h-${w}z`;
-            px = x;
+            d += `m${x - px} ${y - py}h${w}`;
+            px = x + w;
             py = y;
         }
-    return `<svg class="${cls}" viewBox="0 0 ${n} ${n}" aria-hidden="true" focusable="false" shape-rendering="crispEdges"><path fill="currentColor" d="${d}"/></svg>`;
+    return `<svg class="${cls}" viewBox="0 0 ${n} ${nh}" aria-hidden="true" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
 }

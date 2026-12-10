@@ -13,8 +13,9 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
 - Pixel type, self-hosted and subset (~22 KB): **Press Start 2P** for display, **Departure Mono** for body. A tiny JetBrains Mono subset sets the art's cells
 - Play, all compositor-only: paint drips that pour out of cards and dividers on hover, cards that tilt toward the cursor, art you can grab and fling (Motion `motion/mini`), and pixel-wipe page transitions. All of it stops under reduced motion
 - **Spray paint**: tap the can in the bottom-right corner (or press **P**) and paint over the site in its own
-  ANSI style: dithered `░▒▓█` spray, five caps (soft, fat, skinny, splatter, block pen), theme or custom colours, and
-  drips that run when you hold the can still. Paint fades by default, or keep it for the visit. In paint mode the
+  ANSI style: dithered `░▒▓█` spray, real graffiti cap styles (needle, skinny, soft, fat, jumbo, chisel,
+  splatter, block pen), theme or custom colours, paint that layers over paint, and drips that run when you hold the
+  can still. Paint fades by default, or keep it for the visit. In paint mode the
   cursor is a hollow ring the size of the spray (**Shift + scroll** resizes it); on touch, one finger sprays and two
   scroll. Off under reduced motion
 - A pixel-block scroll progress strip, and on touch screens a grip on the right edge to drag through long pages
@@ -47,8 +48,9 @@ Press **Ctrl+K** / **⌘K** (or the `>_` button) on any page; the homepage hero 
 ## Spray paint
 
 The can in the bottom-right corner (or **P**) switches paint mode on; **Esc**, **P** or the can again switch it off.
-The sliders button beside it opens the menu: colour (the theme's palette, a colour wheel or a hex), cap, size, drips
-(off / some / lots), keep paint, and clear. **Shift + scroll** or **[ ]** resize the spray. On touch, one finger
+The sliders button beside it opens the menu: colour (the theme's palette, a colour wheel or a hex), cap, width
+(each cap's real line width, like distance from the wall), drips (off / some / lots), keep paint, and clear.
+**Shift + scroll** or **[ ]** change the width. A pen's pressure sets the flow. On touch, one finger
 sprays and two fingers scroll; with paint off, nothing you do paints.
 
 ## Develop

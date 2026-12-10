@@ -22,7 +22,10 @@ import {
     PAINT_TIP_KEY,
     PAINT_TOKENS,
     SIZE,
+    capRadius,
+    farOf,
     readSettings,
+    widthLabel,
     type CapId,
     type DripsId,
 } from '../data/paint';
@@ -33,6 +36,8 @@ import {
     BR,
     CAP_PROFILES,
     COVER_GAIN,
+    capDist,
+    capFlow,
     TL,
     TR,
     cssToHex,
@@ -247,6 +252,8 @@ interface Stroke {
     x: number;
     y: number;
     pts: number[];
+    /** A pen's flow from its pressure (0.25–1.75); 1 for mouse and touch. */
+    pressure: number;
     /** Has a frame sprayed it yet? */
     sprayed: boolean;
 }
@@ -258,21 +265,43 @@ const toCell = (cx: number, cy: number): [number, number] => [
     (cy + window.scrollY - layerY) / cell,
 ];
 
+/** The spray radius in cells for the current cap and width. */
+const radius = () => capRadius(settings.cap, settings.size);
+
 function sprayAt(cx: number, cy: number, dt: number, now: number, color: number): void {
     const cap = CAP_PROFILES[settings.cap];
+    const far = farOf(settings.size);
+    const r = radius();
+    // Thin caps lay more paint per cell, wide ones (held farther) less; a pen's pressure opens the
+    // valve.
+    const press = stroke?.pressure ?? 1;
+    const { cover: kc, wet: kw } = capFlow(r, cap);
     const th = threshold();
     const x0 = Math.floor(cx);
     const y0 = Math.floor(cy);
-    stamp(cap, settings.size, rnd, (dx, dy, w) => {
-        const x = x0 + dx;
-        const y = y0 + dy;
-        const flow = cap.flow * dt * w;
-        const wet = surface.deposit(x, y, cap.pen ? w : flow * COVER_GAIN, flow, color, now);
-        if (wet > th) {
-            surface.setWet(x, y, th);
-            drips.overflow(x, y, wet - th, color);
-        }
-    });
+    stamp(
+        cap,
+        r,
+        rnd,
+        (dx, dy, w) => {
+            const x = x0 + dx;
+            const y = y0 + dy;
+            const flow = cap.flow * press * dt * w;
+            const wet = surface.deposit(
+                x,
+                y,
+                cap.pen ? w : flow * kc * COVER_GAIN,
+                flow * kw,
+                color,
+                now,
+            );
+            if (wet > th) {
+                surface.setWet(x, y, th);
+                drips.overflow(x, y, wet - th, color);
+            }
+        },
+        far,
+    );
 }
 
 /**
@@ -297,7 +326,7 @@ function sprayFrame(dt: number, now: number): void {
         sprayAt(cells[0]!, cells[1]!, dt, now, color);
         return;
     }
-    const stepLen = Math.max(0.5, settings.size * 0.4);
+    const stepLen = Math.max(0.5, radius() * (CAP_PROFILES[settings.cap].chisel ?? 1) * 0.4);
     for (let i = 2; i < cells.length; i += 2) {
         const [ax, ay, bx, by] = [cells[i - 2]!, cells[i - 1]!, cells[i]!, cells[i + 1]!];
         const len = Math.hypot(bx - ax, by - ay);
@@ -352,6 +381,10 @@ function setOn(v: boolean): void {
     );
 }
 
+/** Pen pressure → flow; a mouse or finger reports no real pressure. */
+const penFlow = (e: PointerEvent) =>
+    e.pointerType === 'pen' && e.pressure > 0 ? 0.25 + 1.5 * e.pressure : 1;
+
 const pointers = new Map<number, [number, number]>();
 let pan: number | null = null;
 const mid = () => {
@@ -366,7 +399,14 @@ capture.addEventListener('pointerdown', (e) => {
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
     capture.setPointerCapture(e.pointerId);
     if (pointers.size === 1) {
-        stroke = { id: e.pointerId, x: e.clientX, y: e.clientY, pts: [], sprayed: false };
+        stroke = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            pts: [],
+            pressure: penFlow(e),
+            sprayed: false,
+        };
         ring.classList.add('is-spraying');
         if (e.pointerType !== 'touch') showTip();
         wake();
@@ -388,6 +428,7 @@ capture.addEventListener('pointermove', (e) => {
         return;
     }
     if (!stroke || e.pointerId !== stroke.id) return;
+    stroke.pressure = penFlow(e);
     const events = 'getCoalescedEvents' in e ? e.getCoalescedEvents() : [];
     for (const c of events.length ? events : [e]) stroke.pts.push(c.clientX, c.clientY);
 });
@@ -439,32 +480,39 @@ let overSurface = false;
  * (including its own paint).
  */
 function drawRing(): void {
-    const square = CAP_PROFILES[settings.cap].square;
-    const R = Math.max(1.5, (square ? settings.size - 0.5 : settings.size) * 2);
-    const key = `${R}|${square}|${colorHex}|${cell}`;
+    const cap = CAP_PROFILES[settings.cap];
+    // Never smaller than a few dots, so a needle still has a ring to aim with.
+    const r = Math.max(0.75, radius());
+    const key = `${settings.cap}|${r}|${colorHex}|${cell}`;
     if (key === ringKey) return;
     ringKey = key;
     const dot = cell / 2;
-    const n = Math.ceil(R) + 1;
+    const n = Math.ceil(r * 2) + 1;
+    // Dot (x, y) is inside the spray's shape: the block's square, or the cap's ring (d = 1).
+    const inside = cap.square
+        ? (x: number, y: number) => Math.max(Math.abs(x), Math.abs(y)) <= (r - 0.5) * 2
+        : (x: number, y: number) => capDist(cap, x / 2, y / 2, r) <= 1;
     let paint = '';
     let ink = '';
     for (let y = -n; y <= n; y++)
         for (let x = -n; x <= n; x++) {
-            const d = square ? Math.max(Math.abs(x), Math.abs(y)) : Math.hypot(x, y);
-            if (Math.abs(d - R) >= 0.5) continue;
+            // The outline: dots inside the spray's shape with a neighbour outside it.
+            if (!inside(x, y)) continue;
+            if (inside(x + 1, y) && inside(x - 1, y) && inside(x, y + 1) && inside(x, y - 1))
+                continue;
             // paint, ink, gap: dotted, and readable on the wall, on paint, and on its own colour.
             const k = (((x + y) % 3) + 3) % 3;
             if (k === 0) paint += `M${x - 0.5} ${y - 0.5}h1v1h-1z`;
             else if (k === 1) ink += `M${x - 0.5} ${y - 0.5}h1v1h-1z`;
         }
-    const size = (2 * n + 1) * dot;
+    const px = (2 * n + 1) * dot;
     ringArt.setAttribute('viewBox', `${-n - 0.5} ${-n - 0.5} ${2 * n + 1} ${2 * n + 1}`);
-    ringArt.setAttribute('width', String(size));
-    ringArt.setAttribute('height', String(size));
+    ringArt.setAttribute('width', String(px));
+    ringArt.setAttribute('height', String(px));
     inkPath.setAttribute('d', ink);
     paintPath.setAttribute('d', paint);
     paintPath.style.fill = colorHex;
-    ring.style.setProperty('--ring-r', `${size / 2}px`);
+    ring.style.setProperty('--ring-r', `${px / 2}px`);
 }
 
 // Mouse and pen only, and only in paint mode over the page: everywhere else the normal cursor.
@@ -585,7 +633,7 @@ function syncMenu(): void {
     if (hex && document.activeElement !== hex) hex.value = customHex;
     customTile?.style.setProperty('--sw', customHex);
     if (sizeInput) sizeInput.value = String(settings.size);
-    if (sizeOut) sizeOut.textContent = String(settings.size);
+    if (sizeOut) sizeOut.textContent = widthLabel(settings.cap, settings.size);
     if (keep) keep.checked = settings.keep;
     if (keepHint)
         keepHint.textContent = settings.keep
@@ -661,7 +709,7 @@ function drawPreview(): void {
     s.fading = false;
     const col = s.colorIndex(colorHex);
     const cap = CAP_PROFILES[settings.cap];
-    const size = Math.min(settings.size, 5);
+    const size = Math.min(radius(), 4);
     const r = rng(7);
     for (let x = size + 1; x < W - size - 1; x += 0.5) {
         const y = H / 2 + Math.sin(x / 7) * (H / 2 - size - 1) * 0.6;
