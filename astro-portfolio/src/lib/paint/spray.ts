@@ -16,6 +16,13 @@ export const FULL = 15;
 
 /** Shade level (0 none, ░ ▒ ▓ █) → lit dots, matching the wall's dither. */
 export const LEVEL_MASK = [0, TL, TL | BR, TL | TR | BR, FULL] as const;
+/**
+ * The under layer's dots (R75), in the complementary order (TR, BL, BR, TL): a half coat over a
+ * half coat lights all four dots, two colours side by side, instead of one hiding the other.
+ */
+export const UNDER_MASK = [0, TR, TR | BL, TR | BL | BR, FULL] as const;
+/** Lit dots in a mask (0–4). */
+export const dotCount = (m: number) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
 export const LEVEL_GLYPH = [' ', '░', '▒', '▓', '█'] as const;
 
 /** Coverage → shade level. Thresholds sit halfway between the ramp's 0/¼/½/¾/1. */

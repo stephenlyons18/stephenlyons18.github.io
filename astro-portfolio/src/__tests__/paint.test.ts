@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { CAPS, DRIPS, PAINT_DEFAULTS, PAINT_TOKENS, SIZE, readSettings } from '../data/paint';
 import {
+    BL,
     CAP_PROFILES,
     LEVEL_MASK,
     capExtent,
@@ -13,7 +14,7 @@ import {
     normalizeHex,
     stamp,
 } from '../lib/paint/spray';
-import { CHUNK_ROWS, FADE, HOLD, Surface, fadeAt } from '../lib/paint/surface';
+import { CELL_BYTES, CHUNK_ROWS, FADE, HOLD, Surface, fadeAt } from '../lib/paint/surface';
 import { Drips, PIN, beadShape, roughness, terminal } from '../lib/paint/drips';
 import { rng } from '../lib/ansi/grid';
 
@@ -201,6 +202,96 @@ describe('surface', () => {
         c.fading = false;
         c.load(palette, data, 0, 2);
         expect(draws(c, 0).filter((d) => d[2])).toHaveLength(8);
+    });
+});
+
+/** Every reported cell with both layers: [x, y, top mask, top colour, under mask, under colour]. */
+const layers = (s: Surface, now: number) => {
+    const out = new Map<string, number[]>();
+    s.update(now, (c, x, y, m, col, u, ucol) =>
+        out.set(`${x},${c.index * CHUNK_ROWS + y}`, [m, m ? col : 0, u, u ? ucol : 0]),
+    );
+    return out;
+};
+
+describe('layers (R75): paint over paint always shows on top', () => {
+    const kept = () => {
+        const s = new Surface(8, 8);
+        s.fading = false;
+        return { s, red: s.colorIndex('#ff0000'), blue: s.colorIndex('#0000ff') };
+    };
+
+    test('a light coat of a new colour over thick kept paint shows at once, the old through the gaps', () => {
+        const { s, red, blue } = kept();
+        s.deposit(2, 2, 1.5, 0, red, 0); // as thick as paint gets
+        layers(s, 0);
+        s.deposit(2, 2, 0.2, 0, blue, 1); // one frame of a light pass
+        expect(layers(s, 1).get('2,2')).toEqual([LEVEL_MASK[1], blue, 15 & ~LEVEL_MASK[1], red]);
+    });
+
+    test('the new colour builds to solid and then hides the old for good', () => {
+        const { s, red, blue } = kept();
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        for (let t = 1; t <= 6; t++) s.deposit(2, 2, 0.2, 0, blue, t);
+        expect(layers(s, 6).get('2,2')).toEqual([15, blue, 0, 0]);
+        // More of the old colour over it is a new top coat again: blue is now underneath.
+        s.deposit(2, 2, 0.2, 0, red, 7);
+        expect(layers(s, 7).get('2,2')).toEqual([LEVEL_MASK[1], red, 15 & ~LEVEL_MASK[1], blue]);
+    });
+
+    test('two half coats light all four dots, two colours side by side', () => {
+        const { s, red, blue } = kept();
+        s.deposit(1, 1, 0.5, 0, red, 0);
+        s.deposit(1, 1, 0.5, 0, blue, 1);
+        const [m, , u] = layers(s, 1).get('1,1')!;
+        expect(m! | u!).toBe(15);
+        expect(m! & u!).toBe(0);
+    });
+
+    test('a third colour keeps whichever of the two shows more underneath', () => {
+        const { s, red, blue } = kept();
+        const green = s.colorIndex('#00ff00');
+        s.deposit(0, 0, 1, 0, red, 0);
+        s.deposit(0, 0, 0.2, 0, blue, 1); // a speckle of blue over solid red
+        s.deposit(0, 0, 0.2, 0, green, 2);
+        expect(layers(s, 2).get('0,0')![3]).toBe(red);
+    });
+
+    test('drip stems and beads go over other paint in the drip colour', () => {
+        const { s, red, blue } = kept();
+        s.deposit(3, 3, 1.5, 0, red, 0);
+        s.deposit(4, 4, 1.5, 0, red, 0);
+        s.stem(3, 3, blue, 1);
+        s.bead(4, 4, BL, true, blue, 1);
+        const out = layers(s, 1);
+        expect(out.get('3,3')).toEqual([15, blue, 0, 0]);
+        const [m, col, u, ucol] = out.get('4,4')!;
+        expect([m, col, ucol]).toEqual([BL, blue, red]);
+        expect(u! & BL).toBe(0);
+    });
+
+    test('unkept layers fade out together', () => {
+        const s = new Surface(4, 4);
+        s.deposit(0, 0, 1, 0, s.colorIndex('#ff0000'), 0);
+        s.deposit(0, 0, 0.2, 0, s.colorIndex('#0000ff'), 0.5);
+        layers(s, 0.5);
+        expect(layers(s, 0.5 + HOLD + FADE + 0.1).get('0,0')).toEqual([0, 0, 0, 0]);
+        expect(s.chunks.size).toBe(0);
+    });
+
+    test('both layers survive a save and load', () => {
+        const { s, red, blue } = kept();
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        s.deposit(2, 2, 0.45, 0, blue, 1);
+        s.deposit(5, 5, 0.3, 0, blue, 1);
+        const { palette, data } = s.serialize(1);
+        expect(data.length).toBe(2 * CELL_BYTES);
+        const b = new Surface(8, 8);
+        b.fading = false;
+        b.load(palette, data, 0);
+        const keyed = (m: Map<string, number[]>, sf: Surface) =>
+            [...m].map(([k, [mm, c, u, uc]]) => [k, mm, sf.palette[c!], u, sf.palette[uc!]]);
+        expect(keyed(layers(b, 0), b).sort()).toEqual(keyed(layers(s, 1), s).sort());
     });
 });
 
