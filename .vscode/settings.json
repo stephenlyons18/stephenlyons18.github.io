@@ -5,7 +5,7 @@
             "matchCommandLine": true
         }
     },
-    // always use wsl terminal, including for running mcp server
+    // always use the WSL terminal
     "terminal.integrated.defaultProfile.linux": "WSL",
     
    

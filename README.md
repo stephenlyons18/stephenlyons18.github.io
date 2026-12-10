@@ -24,6 +24,7 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
   - JSON-LD (Person, WebSite, ProfilePage, project ItemList);
   - `sitemap.xml`, `robots.txt`, and `llms.txt` / `llms-full.txt`.
 - A security policy: [`SECURITY.md`](SECURITY.md) and an RFC 9116 `/.well-known/security.txt`, both pointing at GitHub's private vulnerability reporting
+- A Content-Security-Policy on every page (a meta tag with a hash for each inline script and style, added at build time), so injected scripts don't run
 - An **accessibility menu** in the header (plain headings, reduce motion, readable font, larger text, high contrast, hide texture), applied before first paint
 - Tests: **Vitest** (data integrity, generators) and **Playwright** (desktop, laptop, mobile)
 
