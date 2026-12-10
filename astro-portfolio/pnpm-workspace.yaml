@@ -28,12 +28,5 @@ overrides:
   # svgo 4.1.0 and css-select 6.0.0 (via astro) require ^7. 8.1.0 fixes GHSA-4x64-245j-54h4,
   # GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff with the same API (ESM-only).
   css-what: '>=8.1.0'
-  # @astrojs/react 6.0.6 requires ^5.8.1, which allows 5.8.1-5.9.2: GHSA-j22f-vq7h-c4qm,
-  # GHSA-mcm9-63f2-9j32, GHSA-r9w8-h9r3-54w4, GHSA-x5rw-q4pp-hg5g (high) and four lower. astro itself
-  # requires ^6.0.4.
-  devalue: '>=5.9.4'
-  # @astrojs/internal-helpers 0.11.0 (via @astrojs/react 6) requires ^1.6.0: GHSA-7w5x-hrqm-74c2 (high),
-  # GHSA-r4xh-jqrq-34v2. Everything else already requires ^1.9.1.
-  smol-toml: '>=1.9.0'
   # css-tree 2.2.1 (via svgo > csso) requires ^1.0.1: GHSA-68fv-2mgg-jv7q (high), event-loop DoS.
   source-map-js: '>=1.2.2'

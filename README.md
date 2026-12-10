@@ -57,7 +57,7 @@ sprays and two fingers scroll; with paint off, nothing you do paints.
 
 ## Develop
 
-Requires Node ≥ 22.12 and pnpm (version pinned in `package.json` → `corepack enable`).
+Requires Node ≥ 22.23.4 and pnpm (version pinned in `package.json` → `corepack enable`).
 
 ```bash
 cd astro-portfolio
