@@ -28,6 +28,8 @@ export class Chunk {
     readonly time: Float32Array;
     readonly color: Uint8Array;
     readonly bead: Uint8Array;
+    /** Dots a thin drip stem left (R77): paint, unlike bead dots, which move with a run's head. */
+    readonly streak: Uint8Array;
     /** The covered paint: its colour index and shade level (0 none, 1–4). */
     readonly under: Uint8Array;
     readonly ulevel: Uint8Array;
@@ -52,6 +54,7 @@ export class Chunk {
         this.time = new Float32Array(n);
         this.color = new Uint8Array(n);
         this.bead = new Uint8Array(n);
+        this.streak = new Uint8Array(n);
         this.under = new Uint8Array(n);
         this.ulevel = new Uint8Array(n);
         this.shown = new Uint8Array(n);
@@ -158,7 +161,7 @@ export class Surface {
         if (!c.ulevel[i]) c.under[i] = 0;
         c.color[i] = color;
         c.cover[i] = 0;
-        c.bead[i] = 0;
+        c.bead[i] = c.streak[i] = 0;
     }
 
     /** Set a cell's wet load (paint over the threshold has run off into a drip). */
@@ -167,17 +170,50 @@ export class Surface {
         if (c && this.inside(x, y)) c.wet[(y - c.index * CHUNK_ROWS) * this.cols + x] = wet;
     }
 
-    /** A drip passing through: the cell goes solid in the drip's colour. */
-    stem(x: number, y: number, color: number, now: number): void {
+    /**
+     * A drip passing through: the cell goes solid in the drip's colour, or with `bits`, only those
+     * dots (a thin run's thread, or the edge of a fat one).
+     */
+    stem(x: number, y: number, color: number, now: number, bits = FULL): void {
         if (!this.inside(x, y)) return;
         const c = this.chunk(y, true)!;
         const ly = y - c.index * CHUNK_ROWS;
         const i = ly * this.cols + x;
         if (c.color[i] !== color) this.overlay(c, i, color, now);
-        c.cover[i] = Math.max(1, c.cover[i]! * (this.fading ? fadeAt(now - c.time[i]!) : 1));
-        c.ulevel[i] = 0;
+        this.dryTo(c, i, now);
+        if (bits === FULL) {
+            c.cover[i] = Math.max(1, c.cover[i]! * (this.fading ? fadeAt(now - c.time[i]!) : 1));
+            c.ulevel[i] = 0;
+        } else {
+            if (this.fading) c.cover[i] = c.cover[i]! * fadeAt(now - c.time[i]!);
+            c.streak[i] = c.streak[i]! | bits;
+        }
         c.time[i] = now;
         c.touch(x, ly);
+    }
+
+    /** Bring a cell's wet load up to `now` before its paint time moves there. */
+    private dryTo(c: Chunk, i: number, now: number): void {
+        c.wet[i] = c.wet[i]! * Math.exp(-Math.max(0, now - c.time[i]!) / DRY);
+    }
+
+    /** Wet paint on a cell now (it dries on its own). */
+    wetAt(x: number, y: number, now: number): number {
+        const c = this.inside(x, y) ? this.chunk(y) : undefined;
+        if (!c) return 0;
+        const i = (y - c.index * CHUNK_ROWS) * this.cols + x;
+        return c.wet[i]! * Math.exp(-(now - c.time[i]!) / DRY);
+    }
+
+    /** A run passing through takes `frac` of a cell's wet paint along with it; returns how much. */
+    takeWet(x: number, y: number, now: number, frac: number): number {
+        const w = this.wetAt(x, y, now);
+        if (!w) return 0;
+        const c = this.chunk(y)!;
+        const i = (y - c.index * CHUNK_ROWS) * this.cols + x;
+        // Scaled where it's stored, so what's left keeps drying on the same clock.
+        c.wet[i] = c.wet[i]! * (1 - frac);
+        return w * frac;
     }
 
     /** Add (or with `on` false, remove) bead dots on a cell. */
@@ -189,6 +225,7 @@ export class Surface {
         const i = ly * this.cols + x;
         if (on) {
             if (c.color[i] !== color) this.overlay(c, i, color, now);
+            this.dryTo(c, i, now);
             c.bead[i] = c.bead[i]! | bits;
             c.time[i] = now;
         } else c.bead[i] = c.bead[i]! & ~bits;
@@ -200,7 +237,7 @@ export class Surface {
         const f = this.fading ? fadeAt(now - c.time[i]!) : 1;
         const m = LEVEL_MASK[levelOf(Math.min(1, c.cover[i]!) * f)]!;
         // Beads go with the paint: they drop out at the last shade.
-        return f > 0.35 ? (m | c.bead[i]!) & FULL : m;
+        return f > 0.35 ? (m | c.bead[i]! | c.streak[i]!) & FULL : m;
     }
 
     /** The under layer's dots that show now: its shade, minus every dot the top coat covers. */
@@ -243,9 +280,9 @@ export class Surface {
                     }
                     if (!this.fading) continue;
                     if (now - c.time[i]! >= HOLD + FADE) {
-                        c.cover[i] = c.wet[i] = c.bead[i] = c.color[i] = 0;
+                        c.cover[i] = c.wet[i] = c.bead[i] = c.streak[i] = c.color[i] = 0;
                         c.under[i] = c.ulevel[i] = 0;
-                    } else if (c.cover[i]! > 0 || c.bead[i] || c.ulevel[i]) {
+                    } else if (c.cover[i]! > 0 || c.bead[i] || c.streak[i] || c.ulevel[i]) {
                         busy = true;
                         if (x < nx0) nx0 = x;
                         if (x > nx1) nx1 = x;
@@ -298,8 +335,9 @@ export class Surface {
                     const f = this.fading ? fadeAt(now - c.time[i]!) : 1;
                     const level = levelOf(Math.min(1, c.cover[i]!) * f);
                     const under = levelOf((c.ulevel[i]! / 4) * f);
-                    if (!level && !c.bead[i] && !under) continue;
-                    cells.push(x, c.index * CHUNK_ROWS + y, level, c.color[i]!, c.bead[i]!);
+                    const dots = c.bead[i]! | c.streak[i]!;
+                    if (!level && !dots && !under) continue;
+                    cells.push(x, c.index * CHUNK_ROWS + y, level, c.color[i]!, dots);
                     cells.push(under, under ? c.under[i]! : 0);
                 }
         const data = new Uint8Array((cells.length / 7) * CELL_BYTES);

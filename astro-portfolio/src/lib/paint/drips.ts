@@ -14,6 +14,10 @@
  *   (ART_DIRECTION: spray paint running down a wall).
  * - Every row the head passes costs it paint (the stem it leaves behind). Runs never detach, fall
  *   or splat. Stopped runs keep their teardrop bead (▗█▖ / ▟█▙ / ▜█▛), sized by what's left.
+ * - Runs taper (R77): the stem is as wide as the paint it carries, 1½ cells for a fat run, one cell,
+ *   then a one-dot thread as it runs out; a thinner stem costs less per row, so tails run on.
+ * - A run through wet paint takes some of it along (it grows) and slides faster than on dry wall.
+ * - Viscosity (src/data/paint.ts FLOWS) scales the speed and what each row of stem costs.
  */
 import type { Surface } from './surface';
 import { BL, BR, FULL, TL, TR } from './spray';
@@ -35,6 +39,25 @@ export const SETTLE = 1.5;
 export const MAX_DRIPS = 160;
 /** Most a bead can carry; past it the paint pools where it is (a run never goes on for ever). */
 export const MAX_VOL = 9;
+/** A run carrying this much leaves a 1½-cell stem; under THIN_VOL, a one-dot thread. */
+export const FAT_VOL = 5;
+export const THIN_VOL = 1.8;
+/** Share of a wet cell's paint a passing run takes along, and how much faster it runs over wet paint. */
+export const PICKUP = 0.35;
+export const WET_SLIDE = 1.3;
+/**
+ * Paint gathers: overflow within this many columns of a run feeds it, so a held can makes a few
+ * distinct runs a few cells apart rather than a curtain of one per column.
+ */
+export const GATHER = 3;
+/** Wet load (coats) that counts as a wet surface. */
+const WET = 0.15;
+
+/** Paint viscosity: × head speed, × paint per row of stem. */
+export interface Viscosity {
+    speed: number;
+    stem: number;
+}
 
 export interface Drip {
     x: number;
@@ -51,6 +74,24 @@ export interface Drip {
     seed: number;
     /** Bead dots it has put down: [x, y, bits] triples, so a moving head can take them back. */
     bead: number[];
+}
+
+/**
+ * The stem a run leaves on one row, by the paint it carries: [dx, dot bits] cells. `side` (±1) is
+ * the run's own: which half a thread takes, and which side a fat stem spreads to. With the stem's
+ * cost per row (a thread costs under a third, a fat stem 1.4×).
+ */
+export function stemShape(vol: number, side: 1 | -1): { cells: [number, number][]; cost: number } {
+    if (vol >= FAT_VOL)
+        return {
+            cells: [
+                [0, FULL],
+                [side, side > 0 ? TL | BL : TR | BR],
+            ],
+            cost: 1.4,
+        };
+    if (vol >= THIN_VOL) return { cells: [[0, FULL]], cost: 1 };
+    return { cells: [[0, side > 0 ? TR | BR : TL | BL]], cost: 0.3 };
 }
 
 /** Terminal speed for a bead of `vol` coats on smooth wall (cells/s). */
@@ -99,17 +140,19 @@ export function beadShape(vol: number, moved: boolean): [number, number, number]
 export class Drips {
     readonly list: Drip[] = [];
     private seed = 1;
+    /** How runny the paint is (paint.ts sets it from the Flow option). */
+    viscosity: Viscosity = { speed: 1, stem: 1 };
     constructor(readonly surface: Surface) {}
 
     /**
-     * `excess` coats ran off cell (x, y): feed the run already draining this column (or the one
-     * beside it), or start one here.
+     * `excess` coats ran off cell (x, y): feed the nearest run draining this column or one within
+     * GATHER of it, or start one here.
      */
     overflow(x: number, y: number, excess: number, color: number): void {
         let best: Drip | undefined;
         for (const d of this.list) {
             const dx = Math.abs(d.x - x);
-            if (dx > 1 || y < d.top - 3 || y > d.row + 1) continue;
+            if (dx > GATHER || y < d.top - 3 || y > d.row + 1) continue;
             if (!best || dx < Math.abs(best.x - x)) best = d;
             if (dx === 0) break;
         }
@@ -147,7 +190,10 @@ export class Drips {
         dt = Math.min(dt, 0.05); // a long frame (tab switch) mustn't teleport heads
         for (let k = this.list.length - 1; k >= 0; k--) {
             const d = this.list[k]!;
-            const target = terminal(d.vol) * roughness(d.seed, d.y);
+            // Over wet paint the head slides; over dry wall it catches on the roughness.
+            const wet = s.wetAt(d.x, d.row + 1, now) > WET;
+            const target =
+                terminal(d.vol) * this.viscosity.speed * (wet ? WET_SLIDE : roughness(d.seed, d.y));
             d.v += (target - d.v) * Math.min(1, dt / EASE);
             if (target === 0 && d.v < REST) d.v = 0;
             if (d.v > 0) {
@@ -155,9 +201,13 @@ export class Drips {
                 d.y = Math.min(d.y + d.v * dt, s.rows - 1);
                 const to = Math.floor(d.y);
                 if (to > d.row) {
+                    const side = d.seed & 1 ? 1 : -1;
                     for (let r = d.row + 1; r <= to; r++) {
-                        s.stem(d.x, r, d.color, now);
-                        d.vol = Math.max(0, d.vol - STEM);
+                        // Wet paint in the way joins the run.
+                        d.vol = Math.min(MAX_VOL, d.vol + s.takeWet(d.x, r, now, PICKUP));
+                        const { cells, cost } = stemShape(d.vol, side);
+                        for (const [dx, bits] of cells) s.stem(d.x + dx, r, d.color, now, bits);
+                        d.vol = Math.max(0, d.vol - STEM * cost * this.viscosity.stem);
                     }
                     d.row = to;
                 }

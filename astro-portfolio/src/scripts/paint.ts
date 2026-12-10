@@ -28,6 +28,8 @@ import {
     widthLabel,
     type CapId,
     type DripsId,
+    FLOWS,
+    type FlowId,
 } from '../data/paint';
 import { rng } from '../lib/ansi/grid';
 import { Drips } from '../lib/paint/drips';
@@ -96,6 +98,9 @@ function resolveColor(): void {
 let layer: HTMLDivElement | null = null;
 let surface = new Surface(0, 0);
 let drips = new Drips(surface);
+/** The Flow option's viscosity, for every Drips the page makes. */
+const viscosity = () => FLOWS.find((f) => f.id === settings.flow)!;
+drips.viscosity = viscosity();
 surface.fading = !settings.keep;
 /** CSS px per cell (two dither dots), snapped so a dot is whole device pixels. */
 let cell = 6;
@@ -153,6 +158,7 @@ function measure(): void {
     surface = new Surface(cols, rows);
     surface.fading = fading;
     drips = new Drips(surface);
+    drips.viscosity = viscosity();
     if (had) surface.load(had.palette, had.data, now, scale);
     wake();
 }
@@ -621,6 +627,7 @@ const sizeOut = q<HTMLOutputElement>('[data-paint-size-value]');
 const keep = q<HTMLInputElement>('[data-paint-keep]');
 const keepHint = q<HTMLElement>('[data-paint-keep-hint]');
 const customTile = q<HTMLElement>('[data-paint-custom-tile]');
+const capHint = q<HTMLElement>('[data-paint-cap-hint]');
 
 function syncMenu(): void {
     for (const r of radios('paint-color'))
@@ -628,7 +635,15 @@ function syncMenu(): void {
             ? r.value === 'custom'
             : r.value === settings.color;
     for (const r of radios('paint-cap')) r.checked = r.value === settings.cap;
+    if (capHint) capHint.textContent = CAPS.find((c) => c.id === settings.cap)!.desc;
+    for (const r of radios('paint-flow'))
+        r.addEventListener('change', () => {
+            if (r.checked && FLOWS.some((f) => f.id === r.value)) settings.flow = r.value as FlowId;
+            drips.viscosity = viscosity();
+            apply();
+        });
     for (const r of radios('paint-drips')) r.checked = r.value === settings.drips;
+    for (const r of radios('paint-flow')) r.checked = r.value === settings.flow;
     if (wheel) wheel.value = customHex;
     if (hex && document.activeElement !== hex) hex.value = customHex;
     customTile?.style.setProperty('--sw', customHex);
@@ -699,7 +714,8 @@ q('[data-paint-clear]')?.addEventListener('click', () => {
 });
 can?.addEventListener('click', () => setOn(!on));
 
-// The menu's test patch: the same caps and shades, a short wave of spray at up to size 6.
+// The menu's test patch: the same caps, shades and drips: a short wave of spray at up to radius 4,
+// then a moment's hold at three points on it, run to rest, so Drips and Flow show what they do.
 const previewCv = q<HTMLCanvasElement>('[data-paint-preview]');
 function drawPreview(): void {
     if (!previewCv || !menu?.matches(':popover-open')) return;
@@ -707,22 +723,38 @@ function drawPreview(): void {
     const H = previewCv.height / 2;
     const s = new Surface(W, H);
     s.fading = false;
+    const d = new Drips(s);
+    d.viscosity = viscosity();
     const col = s.colorIndex(colorHex);
     const cap = CAP_PROFILES[settings.cap];
     const size = Math.min(radius(), 4);
+    const { cover: kc, wet: kw } = capFlow(size, cap);
+    const th = threshold();
+    const band = Math.min(H * 0.4, 12);
     const r = rng(7);
-    for (let x = size + 1; x < W - size - 1; x += 0.5) {
-        const y = H / 2 + Math.sin(x / 7) * (H / 2 - size - 1) * 0.6;
-        stamp(cap, size, r, (dx, dy, w) =>
-            s.deposit(Math.floor(x) + dx, Math.floor(y) + dy, cap.pen ? w : w * 0.06, 0, col, 0),
-        );
-    }
+    const waveY = (x: number) => band / 2 + 1 + Math.sin(x / 7) * (band / 2 - 1) * 0.6;
+    const spray = (x: number, amount: number) =>
+        stamp(cap, size, r, (dx, dy, w) => {
+            const cx = Math.floor(x) + dx;
+            const cy = Math.floor(waveY(x)) + dy;
+            const a = w * amount;
+            const wet = s.deposit(cx, cy, cap.pen ? w : a * kc, a * kw, col, 0);
+            if (wet > th) (s.setWet(cx, cy, th), d.overflow(cx, cy, wet - th, col));
+        });
+    for (let x = size + 1; x < W - size - 1; x += 0.5) spray(x, 0.06);
+    // Hold still at three points for a moment: what a visitor does to make it run.
+    for (const hx of [W * 0.25, W * 0.5, W * 0.75])
+        for (let t = 0; t < 40; t++) {
+            spray(hx, cap.flow / 60);
+            d.step(1 / 60, 0);
+        }
+    for (let i = 0; i < 60 * 8 && d.step(1 / 60, 0); i++);
     const ctx = previewCv.getContext('2d')!;
     const img = ctx.createImageData(previewCv.width, previewCv.height);
     const px = new Uint32Array(img.data.buffer);
     const p = hexToPixel(colorHex);
-    s.update(0, (_c, x, y, m) => {
-        const o = y * 2 * previewCv.width + x * 2;
+    s.update(0, (_c, cx, cy, m) => {
+        const o = cy * 2 * previewCv.width + cx * 2;
         if (m & TL) px[o] = p;
         if (m & TR) px[o + 1] = p;
         if (m & BL) px[o + previewCv.width] = p;
