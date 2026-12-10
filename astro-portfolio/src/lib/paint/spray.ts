@@ -241,7 +241,7 @@ export function capIconCells(id: CapId): [number, number, number][] {
 /**
  * Cells → an inline SVG of dither dots (2 per cell each way), crisp, coloured by currentColor. Dots
  * are merged into horizontal runs drawn as 1-unit strokes with relative moves, so an icon is a few
- * hundred bytes, not one command per dot. The stroke colour comes from CSS (`.paint-cap__icon path`):
+ * hundred bytes, not one command per dot. The stroke colour comes from CSS (`.paint-cap svg path`):
  * the runs enclose no area, so fill never shows.
  */
 export function cellsToSvg(
@@ -274,5 +274,5 @@ export function cellsToSvg(
             px = x + w;
             py = y;
         }
-    return `<svg class="${cls}" viewBox="0 0 ${n} ${nh}" aria-hidden="true" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
+    return `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 ${n} ${nh}" aria-hidden="true" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
 }
