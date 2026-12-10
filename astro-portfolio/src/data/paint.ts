@@ -23,41 +23,46 @@ export const CAPS: CapInfo[] = [
     {
         id: 'needle',
         label: 'Needle',
-        desc: 'needle cap: the finest hard line, for details',
+        desc: 'Needle cap: the finest hard line, for details.',
         cm: [0.4, 1.5],
     },
     {
         id: 'skinny',
         label: 'Skinny',
-        desc: 'skinny cap: a crisp line for outlines and tags',
+        desc: 'Skinny cap: a crisp line for outlines and tags.',
         cm: [1, 4],
     },
     {
         id: 'soft',
         label: 'Soft',
-        desc: 'soft cap: round, with a soft dithered edge',
+        desc: 'Soft cap: round, with a soft dithered edge.',
         cm: [3, 10],
     },
     {
         id: 'fat',
         label: 'Fat',
-        desc: 'fat cap: an even, clean fill with a short edge',
+        desc: 'Fat cap: an even, clean fill with a short edge.',
         cm: [2, 6],
     },
     {
         id: 'jumbo',
         label: 'Jumbo',
-        desc: 'jumbo fat cap: huge output and misty overspray for big fills',
+        desc: 'Jumbo fat cap: huge output and misty overspray for big fills.',
         cm: [5, 24],
     },
     {
         id: 'chisel',
         label: 'Chisel',
-        desc: 'chisel cap: a flat slot, thick or thin with the stroke',
+        desc: 'Chisel cap: a flat slot, thick or thin with the stroke.',
         cm: [1.5, 8],
     },
-    { id: 'splatter', label: 'Splatter', desc: 'a spitting cap: flicks and speckles', cm: [2, 12] },
-    { id: 'block', label: 'Block', desc: 'a square pixel pen with solid █ cells', cm: [1, 8] },
+    {
+        id: 'splatter',
+        label: 'Splatter',
+        desc: 'A spitting cap: flicks and speckles.',
+        cm: [2, 12],
+    },
+    { id: 'block', label: 'Block', desc: 'A square pixel pen with solid █ cells.', cm: [1, 8] },
 ];
 /**
  * Drips: how much wet paint a cell holds before it sags into a run (in coats; one coat is a solid
@@ -68,6 +73,17 @@ export const DRIPS: { id: DripsId; label: string; threshold: number }[] = [
     { id: 'off', label: 'Off', threshold: Infinity },
     { id: 'some', label: 'Some', threshold: 2.4 },
     { id: 'lots', label: 'Lots', threshold: 1.3 },
+];
+
+/**
+ * Flow (R77): how runny the paint is. Thin paint runs faster and costs less per row of stem, so its
+ * runs go further; thick paint creeps and stops short.
+ */
+export type FlowId = 'thick' | 'normal' | 'thin';
+export const FLOWS: { id: FlowId; label: string; speed: number; stem: number }[] = [
+    { id: 'thick', label: 'Thick', speed: 0.65, stem: 1.4 },
+    { id: 'normal', label: 'Normal', speed: 1, stem: 1 },
+    { id: 'thin', label: 'Thin', speed: 1.45, stem: 0.65 },
 ];
 
 /**
@@ -114,6 +130,7 @@ export interface PaintSettings {
     cap: CapId;
     size: number;
     drips: DripsId;
+    flow: FlowId;
     /** Off: paint fades away a moment after it lands. On: it stays for the visit. */
     keep: boolean;
 }
@@ -122,6 +139,7 @@ export const PAINT_DEFAULTS: PaintSettings = {
     cap: 'soft',
     size: SIZE.default,
     drips: 'some',
+    flow: 'normal',
     keep: false,
 };
 
@@ -155,6 +173,7 @@ export function readSettings(raw: string | null): PaintSettings {
         cap: CAPS.some((c) => c.id === v.cap) ? (v.cap as CapId) : d.cap,
         size,
         drips: DRIPS.some((x) => x.id === v.drips) ? (v.drips as DripsId) : d.drips,
+        flow: FLOWS.some((x) => x.id === v.flow) ? (v.flow as FlowId) : d.flow,
         keep: typeof v.keep === 'boolean' ? v.keep : d.keep,
     };
 }

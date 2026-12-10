@@ -280,9 +280,10 @@ test.describe('mouse', () => {
         await page.locator('.paint-cap', { hasText: 'Block' }).click();
         await expect(width).toHaveText(/^\d+ × \d+ cells$/);
         await page.locator('.paint-opt', { hasText: 'Lots' }).click();
+        await page.locator('.paint-opt', { hasText: 'Thin' }).click();
         expect(
             await page.evaluate(() => JSON.parse(localStorage.getItem('sl-paint')!)),
-        ).toMatchObject({ color: '#12ab34', cap: 'block', drips: 'lots' });
+        ).toMatchObject({ color: '#12ab34', cap: 'block', drips: 'lots', flow: 'thin' });
     });
 });
 
