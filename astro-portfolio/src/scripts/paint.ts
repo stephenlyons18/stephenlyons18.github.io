@@ -47,14 +47,23 @@ import {
     normalizeHex,
     stamp,
 } from '../lib/paint/spray';
+import { canZip, fromB64, gunzip, gzip, toB64 } from '../lib/paint/pack';
 import { CELL_BYTES, CHUNK_ROWS, Surface, type Chunk } from '../lib/paint/surface';
+import type { BoardOpts, CanvasApi, PaintApi } from './paintApi';
 import { clearStore, readStore, writeStore } from './storage';
 
 declare global {
     interface Window {
-        slPaint?: { toggle: (on?: boolean) => void };
+        slPaint?: PaintApi;
+        slCanvas?: CanvasApi;
     }
 }
+
+/** canvas.js sits beside this script; read while this script runs (currentScript is set then). */
+const CANVAS_SRC = (document.currentScript as HTMLScriptElement | null)?.src.replace(
+    /paint\.js(\?.*)?$/,
+    'canvas.js',
+);
 
 const root = document.documentElement;
 const motionOff = () => root.hasAttribute('data-reduce-motion');
@@ -102,7 +111,7 @@ interface Tile {
     x1: number;
     y1: number;
 }
-const tiles = new Map<number, Tile>();
+let tiles = new Map<number, Tile>();
 const pixels: number[] = [];
 const pixelHex: string[] = [];
 
@@ -127,8 +136,9 @@ function measure(): void {
     const dpr = window.devicePixelRatio || 1;
     const next = (2 * Math.max(1, Math.round(3 * dpr))) / dpr;
     const r = layer.getBoundingClientRect();
-    layerX = r.left + window.scrollX;
-    layerY = r.top + window.scrollY;
+    // A board (canvas mode) is fixed on screen: its cells are counted from its client box.
+    layerX = r.left + (board ? 0 : window.scrollX);
+    layerY = r.top + (board ? 0 : window.scrollY);
     const cols = Math.floor(r.width / next);
     const rows = Math.floor(r.height / next);
     if (cols === surface.cols && rows === surface.rows && next === cell) return;
@@ -144,6 +154,7 @@ function measure(): void {
     drips = new Drips(surface);
     drips.viscosity = viscosity();
     if (had) surface.load(had.palette, had.data, now, scale);
+    board?.onGrid(cols, rows, cell);
     wake();
 }
 
@@ -235,8 +246,13 @@ function frame(ms: number): void {
     const running = drips.step(dt, now);
     const fading = surface.update(now, drawCell, (c) => dropTile(c.index));
     flush();
+    if (board && (stroke || running)) boardDirty = true;
     if (stroke || running || fading) wake();
-    else last = 0;
+    else {
+        last = 0;
+        // The board is kept as soon as it's still (not only when the page goes away).
+        if (board && boardDirty) void saveBoard();
+    }
 }
 
 // ── Spraying ─────────────────────────────────────────────────────────────────────────────────
@@ -254,8 +270,8 @@ let stroke: Stroke | null = null;
 
 /** Client point → cell coordinates (fractional). */
 const toCell = (cx: number, cy: number): [number, number] => [
-    (cx + window.scrollX - layerX) / cell,
-    (cy + window.scrollY - layerY) / cell,
+    (cx + (board ? 0 : window.scrollX) - layerX) / cell,
+    (cy + (board ? 0 : window.scrollY) - layerY) / cell,
 ];
 
 /** The spray radius in cells for the current cap and width. */
@@ -386,11 +402,11 @@ const mid = () => {
     return y / pointers.size;
 };
 
-capture.addEventListener('pointerdown', (e) => {
+function onDown(e: PointerEvent): void {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     usedTouch = e.pointerType === 'touch';
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
-    capture.setPointerCapture(e.pointerId);
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
     if (pointers.size === 1) {
         stroke = {
             id: e.pointerId,
@@ -404,13 +420,13 @@ capture.addEventListener('pointerdown', (e) => {
         if (e.pointerType !== 'touch') showTip();
         wake();
     } else {
-        // A second finger: this is a scroll, not paint.
+        // A second finger: this is a scroll, not paint (a board doesn't scroll: it just stops).
         endStroke();
-        pan = mid();
+        if (!board) pan = mid();
     }
     e.preventDefault();
-});
-capture.addEventListener('pointermove', (e) => {
+}
+function onMove(e: PointerEvent): void {
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pan !== null) {
@@ -424,7 +440,7 @@ capture.addEventListener('pointermove', (e) => {
     stroke.pressure = penFlow(e);
     const events = 'getCoalescedEvents' in e ? e.getCoalescedEvents() : [];
     for (const c of events.length ? events : [e]) stroke.pts.push(c.clientX, c.clientY);
-});
+}
 const lift = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
     if (stroke?.id === e.pointerId) {
@@ -438,9 +454,14 @@ const lift = (e: PointerEvent) => {
     }
     if (pointers.size < 2) pan = null;
 };
-capture.addEventListener('pointerup', lift);
-capture.addEventListener('pointercancel', lift);
-capture.addEventListener('contextmenu', (e) => e.preventDefault());
+function bindCapture(el: HTMLElement): void {
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', lift);
+    el.addEventListener('pointercancel', lift);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+bindCapture(capture);
 
 function endStroke(): void {
     stroke = null;
@@ -509,7 +530,8 @@ function drawRing(): void {
 }
 
 // Mouse and pen only, and only in paint mode over the page: everywhere else the normal cursor.
-const showRing = () => (ring.hidden = !(on && (overSurface || stroke) && !motionOff()));
+const showRing = () =>
+    (ring.hidden = !((on || !!board) && (overSurface || stroke) && !motionOff()));
 window.addEventListener(
     'pointermove',
     (e) => {
@@ -523,7 +545,7 @@ document.addEventListener(
     'pointerover',
     (e) => {
         if (e.pointerType === 'touch') return;
-        overSurface = e.target === capture;
+        overSurface = e.target === capture || (!!board && e.target === board.capture);
         showRing();
     },
     { passive: true },
@@ -565,7 +587,8 @@ function scrollsSideways(t: EventTarget | null): boolean {
 
 let wheelAcc = 0;
 function onWheel(e: WheelEvent): void {
-    if (!on || !e.shiftKey || e.ctrlKey || e.metaKey || scrollsSideways(e.target)) return;
+    if (!(on || board) || !e.shiftKey || e.ctrlKey || e.metaKey || scrollsSideways(e.target))
+        return;
     e.preventDefault();
     let d = e.deltaY || e.deltaX; // browsers differ in which one Shift turns the wheel into
     if (e.deltaMode === 1) d *= 16;
@@ -594,8 +617,14 @@ const typing = (t: EventTarget | null) =>
     t instanceof Element && !!t.closest('input, textarea, select, [contenteditable]');
 
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Shift') return bindWheel(on);
+    if (e.key === 'Shift') return bindWheel(on || !!board);
     if (motionOff() || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+    // On a board paint is always on, and Escape belongs to the canvas dialog.
+    if (board) {
+        if (e.key === '[') setSize(settings.size - 1);
+        else if (e.key === ']') setSize(settings.size + 1);
+        return;
+    }
     if (document.querySelector('.terminal-overlay.active')) return;
     if (e.key === 'p' || e.key === 'P') setOn(!on);
     else if (e.key === 'Escape' && on && !document.querySelector(':popover-open')) setOn(false);
@@ -639,10 +668,12 @@ function syncMenu(): void {
     customTile?.style.setProperty('--sw', customHex);
     if (sizeInput) sizeInput.value = String(settings.size);
     if (sizeOut) sizeOut.textContent = widthLabel(settings.cap, settings.size);
-    if (keep) keep.checked = settings.keep;
+    if (keep) keep.checked = keeping();
     if (keepHint)
-        keepHint.textContent = settings.keep
-            ? 'On: paint stays on this page until you clear it or reload'
+        keepHint.textContent = keeping()
+            ? board
+                ? 'On: this canvas stays, even after you leave, until you clear it'
+                : 'On: paint stays on this page until you clear it or reload'
             : 'Off: paint fades a moment after it lands';
     if (onSwitch) onSwitch.checked = on;
 }
@@ -689,19 +720,27 @@ for (const r of radios('paint-drips'))
     });
 sizeInput?.addEventListener('input', () => setSize(Number(sizeInput.value)));
 keep?.addEventListener('change', () => {
-    settings.keep = keep.checked;
     surface.setFading(!keep.checked, performance.now() / 1000);
-    if (!keep.checked) writeStore('session', artKey, null);
+    // On a board the switch is the canvas's own (on by default); the page's stays as it was.
+    if (board) {
+        board.keep = keep.checked;
+        board.onKeep(keep.checked);
+    } else settings.keep = keep.checked;
+    if (!keep.checked) writeStore(artStore, artKey, null);
     wake();
     apply();
 });
 onSwitch?.addEventListener('change', () => setOn(onSwitch.checked));
-q('[data-paint-clear]')?.addEventListener('click', () => {
+function clearPaint(): void {
     drips.clear();
     surface.clear((c) => dropTile(c.index));
-    writeStore('session', artKey, null);
-    toast('Paint cleared.');
-});
+    writeStore(artStore, artKey, null);
+    boardDirty = false;
+    say('Paint cleared.');
+}
+q('[data-paint-clear]')?.addEventListener('click', clearPaint);
+/** A message where the visitor will see it: the canvas's status line, or the page's toast. */
+const say = (msg: string) => (board ? board.onStatus(msg) : toast(msg));
 can?.addEventListener('click', () => setOn(!on));
 
 // The menu's test patch: the same caps, shades and drips: a short wave of spray at up to radius 4,
@@ -763,40 +802,67 @@ menu?.addEventListener('toggle', () => {
 menu?.addEventListener('input', () => drawPreview());
 
 // ── Kept paint: per page, for this visit (sessionStorage); a reload starts clean ──────────────
-const artKey = PAINT_ART_KEY + location.pathname;
+let artKey = PAINT_ART_KEY + location.pathname;
+/** Page paint is kept for the visit (sessionStorage); a canvas board for good (localStorage). */
+let artStore: 'local' | 'session' = 'session';
 const navType = (
     performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
 )?.type;
 if (navType === 'reload') clearStore('session', PAINT_ART_KEY);
 
+const keeping = () => (board ? board.keep : settings.keep);
+const record = (palette: string[], data: Uint8Array, z: boolean) =>
+    JSON.stringify({ v: CELL_BYTES, cell, z: z ? 1 : 0, palette, data: toB64(data) });
+
+/** Keep what's painted now, synchronously (the page is going away): raw, never zipped. */
 function saveArt(): void {
-    if (!settings.keep || !surface.chunks.size) {
-        writeStore('session', artKey, null);
+    if (board && !boardDirty) return;
+    if (!keeping() || !surface.chunks.size) {
+        writeStore(artStore, artKey, null);
         return;
     }
     const { palette, data } = surface.serialize(performance.now() / 1000);
-    let bin = '';
-    for (let i = 0; i < data.length; i += 0x8000)
-        bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
-    writeStore(
-        'session',
-        artKey,
-        JSON.stringify({ v: CELL_BYTES, cell, palette, data: btoa(bin) }),
-    );
+    writeStore(artStore, artKey, record(palette, data, false));
 }
-function loadArt(): void {
-    const raw = readStore('session', artKey);
-    if (!raw || !settings.keep) return;
+
+/** Keep the board, gzipped (a board of paint is big; localStorage isn't). */
+async function saveBoard(): Promise<void> {
+    if (!board) return;
+    boardDirty = false;
+    // Everything is read before the first await, so the board can change while this finishes.
+    const key = artKey;
+    const status = board.onStatus;
+    if (!board.keep || !surface.chunks.size) return void writeStore('local', key, null);
+    const { palette, data } = surface.serialize(performance.now() / 1000);
+    const z = canZip();
+    const json = record(palette, z ? await gzip(data) : data, z);
+    if (!writeStore('local', key, json))
+        status('The browser has no room left to keep this canvas: export it to save it.');
+}
+
+async function loadArt(): Promise<void> {
+    const raw = readStore(artStore, artKey);
+    if (!raw || !keeping()) return;
+    const key = artKey;
+    const store = artStore;
     try {
-        const v = JSON.parse(raw) as { v?: number; cell: number; palette: string[]; data: string };
+        const v = JSON.parse(raw) as {
+            v?: number;
+            cell: number;
+            z?: number;
+            palette: string[];
+            data: string;
+        };
         // Paint saved in an older layout (before layers) can't be read: start clean.
         if (v.v !== CELL_BYTES) throw new Error('old kept paint');
-        const data = Uint8Array.from(atob(v.data), (c) => c.charCodeAt(0));
-        ensureLayer();
+        let data = fromB64(v.data);
+        if (v.z) data = await gunzip(data);
+        if (artKey !== key) return; // moved on to another board meanwhile
+        if (!board) ensureLayer();
         surface.load(v.palette, data, performance.now() / 1000, v.cell / cell);
         wake();
     } catch {
-        writeStore('session', artKey, null);
+        writeStore(store, key, null);
     }
 }
 window.addEventListener('pagehide', saveArt);
@@ -811,6 +877,8 @@ document.addEventListener('visibilitychange', () => {
 new MutationObserver((records) => {
     if (records.some((r) => r.attributeName === 'data-theme')) resolveColor();
     if (motionOff()) {
+        // Leave a board first, so its kept paint isn't wiped with the page's.
+        exitBoard();
         // Motion turned off: paint goes away entirely (the kit is hidden by CSS too).
         if (on) setOn(false);
         drips.clear();
@@ -823,7 +891,124 @@ new MutationObserver((records) => {
 if (settings.color.startsWith('--') && !PAINT_TOKENS.some((t) => t.token === settings.color))
     settings.color = PAINT_TOKENS[0]!.token;
 
+// ── Canvas mode (R93): the same engine paints a board in the canvas dialog ─────────────────────
+// canvas.ts owns the dialog and the spot; here the board just swaps in for the page: its own layer,
+// surface, drips and kept paint, while the page's wait untouched until the canvas closes.
+interface Board extends BoardOpts {
+    capture: HTMLDivElement;
+    ro: ResizeObserver;
+}
+let board: Board | null = null;
+let boardDirty = false;
+let pageState: {
+    layer: HTMLDivElement | null;
+    surface: Surface;
+    drips: Drips;
+    tiles: Map<number, Tile>;
+    cell: number;
+    layerX: number;
+    layerY: number;
+    artKey: string;
+} | null = null;
+
+function enterBoard(o: BoardOpts): void {
+    exitBoard();
+    endStroke();
+    saveArt();
+    pageState = { layer, surface, drips, tiles, cell, layerX, layerY, artKey };
+    tiles = new Map();
+    layer = document.createElement('div');
+    layer.className = 'paint-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    const cap = document.createElement('div');
+    cap.className = 'paint-capture';
+    cap.setAttribute('aria-hidden', 'true');
+    o.el.append(layer, cap);
+    bindCapture(cap);
+    let queued = false;
+    const ro = new ResizeObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => {
+            queued = false;
+            measure();
+        });
+    });
+    board = { ...o, capture: cap, ro };
+    artKey = o.key;
+    artStore = 'local';
+    boardDirty = false;
+    surface = new Surface(0, 0);
+    surface.fading = !o.keep;
+    drips = new Drips(surface);
+    drips.viscosity = viscosity();
+    measure();
+    ro.observe(layer);
+    // The ring has to be inside the modal dialog to show above it (the top layer).
+    o.el.closest('dialog')?.append(ring);
+    syncMenu();
+    void loadArt();
+}
+
+function exitBoard(): void {
+    if (!board || !pageState) return;
+    endStroke();
+    if (boardDirty) void saveBoard();
+    drips.clear();
+    board.ro.disconnect();
+    layer?.remove();
+    board.capture.remove();
+    ({ layer, surface, drips, tiles, cell, layerX, layerY, artKey } = pageState);
+    artStore = 'session';
+    board = null;
+    pageState = null;
+    overSurface = false;
+    document.body.appendChild(ring);
+    measure();
+    syncMenu();
+    showRing();
+    wake();
+}
+
+/** Draw the board's paint onto an export canvas: every chunk, one dither dot = `scale` px. */
+function drawPaint(ctx: CanvasRenderingContext2D, scale: number): void {
+    surface.update(performance.now() / 1000, drawCell, (c) => dropTile(c.index));
+    flush();
+    ctx.imageSmoothingEnabled = false;
+    for (const [i, t] of tiles)
+        ctx.drawImage(t.cv, 0, i * CHUNK_ROWS * 2 * scale, t.cv.width * scale, t.cv.height * scale);
+}
+
+let canvasLoading: Promise<void> | null = null;
+function openCanvas(): void {
+    if (!CANVAS_SRC || motionOff()) return;
+    canvasLoading ??= new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = CANVAS_SRC;
+        s.onload = () => resolve();
+        s.onerror = () => {
+            canvasLoading = null;
+            reject(new Error('canvas failed to load'));
+        };
+        document.head.appendChild(s);
+    });
+    canvasLoading.then(
+        () => window.slCanvas?.open(),
+        () => toast('The canvas failed to load. Try again?'),
+    );
+}
+const canvasBtn = q<HTMLButtonElement>('[data-paint-canvas]');
+canvasBtn?.addEventListener('click', openCanvas);
+if (canvasBtn) canvasBtn.disabled = !CANVAS_SRC;
+
 resolveColor();
 syncMenu();
-loadArt();
-window.slPaint = { toggle: (v?: boolean) => setOn(v ?? !on) };
+void loadArt();
+window.slPaint = {
+    toggle: (v?: boolean) => {
+        if (!board) setOn(v ?? !on);
+    },
+    board: (o) => (o ? enterBoard(o) : exitBoard()),
+    drawPaint,
+    clear: clearPaint,
+};

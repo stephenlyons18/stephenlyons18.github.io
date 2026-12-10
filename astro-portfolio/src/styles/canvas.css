@@ -1,0 +1,166 @@
+/* Canvas mode (R93): loaded by canvas.js with the canvas, so the site's own CSS doesn't carry it.
+   Tokens only; the paint menu and the spot menu reuse the paint menu's styles from global.css. */
+
+html.canvas-open {
+    overflow: hidden;
+}
+
+.canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    border: 0;
+}
+.canvas[open] {
+    display: flex;
+    flex-direction: column;
+}
+.canvas::backdrop {
+    background: var(--bg-primary);
+}
+
+.canvas__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px
+        max(12px, env(safe-area-inset-left, 0px));
+    background: var(--bg-card);
+    border-bottom: 2px solid var(--ui-2);
+}
+.canvas__title {
+    margin: 0 auto 0 0;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    color: var(--ui-2);
+}
+.canvas__bar button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.9rem;
+    font-family: var(--font-display);
+    font-size: 0.6rem;
+    color: var(--text-primary);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-bright);
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+.canvas__bar button:hover,
+.canvas__bar button:focus-visible {
+    color: var(--ui);
+    border-color: var(--ui);
+}
+.canvas__bar .canvas__export {
+    color: var(--bg-primary);
+    background: var(--ui);
+    border-color: var(--ui);
+    box-shadow: 3px 3px 0 var(--title-x2);
+}
+.canvas__bar .canvas__export:hover,
+.canvas__bar .canvas__export:focus-visible {
+    color: var(--bg-primary);
+    background: var(--ui-2);
+}
+.canvas__bar .canvas__close {
+    padding: 0;
+    font-family: var(--font-body);
+    font-size: 1.1rem;
+}
+.canvas__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.canvas__board {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg-primary);
+}
+.canvas__bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    image-rendering: pixelated;
+}
+.canvas__board .paint-layer {
+    z-index: 1;
+}
+.canvas__board .paint-capture {
+    position: absolute;
+    z-index: 2;
+}
+
+.canvas__status {
+    position: absolute;
+    left: max(12px, env(safe-area-inset-left, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    z-index: 3;
+    max-width: calc(100% - 24px);
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8rem;
+    color: var(--text-primary);
+    background: var(--bg-card);
+    border: 1px solid var(--ui-2);
+    border-radius: var(--radius);
+    opacity: 0;
+    transition: opacity 0.3s var(--ease);
+    pointer-events: none;
+}
+.canvas__status.is-on {
+    opacity: 1;
+}
+
+/* Popovers in the canvas hang under its bar, top right, not over the page's corner kit. */
+.canvas .paint-menu {
+    top: calc(var(--canvas-bar-h, 62px) + 8px);
+    bottom: auto;
+    right: max(12px, env(safe-area-inset-right, 0px));
+    max-height: calc(100dvh - var(--canvas-bar-h, 62px) - 24px);
+}
+/* In the canvas, "Paint on the page" and "Open canvas" have nothing to do. */
+.canvas .paint-menu > .paint-menu__list:first-of-type,
+.canvas .paint-menu__foot:has([data-paint-canvas]) {
+    display: none;
+}
+
+.canvas-spots__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.canvas-spots .canvas-spot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+    padding: 0.4rem;
+    font-size: 0.75rem;
+}
+.canvas-spot canvas {
+    width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+    border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .canvas__status {
+        transition: none;
+    }
+}

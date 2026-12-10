@@ -123,8 +123,15 @@ export interface CanvasSettings {
     surface: SurfaceId;
     wear: WearId;
     seeds: Partial<Record<SurfaceId, number>>;
+    /** Keep paint: on by default on a canvas (the page's paint fades by default). */
+    keep: boolean;
 }
-export const CANVAS_DEFAULTS: CanvasSettings = { surface: 'brick', wear: 'worn', seeds: {} };
+export const CANVAS_DEFAULTS: CanvasSettings = {
+    surface: 'brick',
+    wear: 'worn',
+    seeds: {},
+    keep: true,
+};
 export const CANVAS_KEY = 'sl-canvas';
 /** localStorage prefix for canvas art, one entry per spot: canvas paint is kept by default. */
 export const CANVAS_ART_KEY = 'sl-canvas-art:';
@@ -150,5 +157,6 @@ export function readCanvasSettings(raw: string | null): CanvasSettings {
         surface: SURFACES.some((s) => s.id === v.surface) ? (v.surface as SurfaceId) : d.surface,
         wear: WEARS.some((w) => w.id === v.wear) ? (v.wear as WearId) : d.wear,
         seeds,
+        keep: typeof v.keep === 'boolean' ? v.keep : d.keep,
     };
 }

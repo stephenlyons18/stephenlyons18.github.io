@@ -80,9 +80,9 @@ const mini = (style: 'bubble' | 'wild') =>
     </div>
 </header>
 
-<!-- Accessibility menu: a native popover (top layer, light dismiss, Escape) opened from the header.
+{/* Accessibility menu: a native popover (top layer, light dismiss, Escape) opened from the header.
      Each switch sets a data-accessibility-* attribute on <html>; global.css does the rest. site.ts wires it
-     up and saves to localStorage; BaseLayout's head script re-applies it before first paint. -->
+     up and saves to localStorage; BaseLayout's head script re-applies it before first paint. */}
 <div
     id="accessibility-menu"
     class="accessibility-menu"
@@ -93,8 +93,8 @@ const mini = (style: 'bubble' | 'wild') =>
     <p class="accessibility-menu__title" id="accessibility-menu-title">
         Accessibility
     </p>
-    <!-- Headings (R30): letter style and colour theme. Both apply at once (data-title-style and
-         data-theme on <html>), are saved, and match the terminal's `style` and `theme`. -->
+    {/* Headings (R30): letter style and colour theme. Both apply at once (data-title-style and
+         data-theme on <html>), are saved, and match the terminal's `style` and `theme`. */}
     <div class="accessibility-preview" data-accessibility-preview aria-hidden="true">
         <span class="accessibility-preview__swatch"></span>
         <span class="accessibility-preview__art" set:html={mini('bubble') + mini('wild')} />
