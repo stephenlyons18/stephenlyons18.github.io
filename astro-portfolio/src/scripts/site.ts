@@ -2,7 +2,7 @@
    Site Interactivity (TypeScript port of main.js)
    ============================================================ */
 
-import { DEFAULT_THEME, THEME_KEY, TITLE_STYLE_KEY } from '../data/themes';
+import { ACCESSIBILITY_KEY, DEFAULT_THEME, THEME_KEY, TITLE_STYLE_KEY } from '../data/themes';
 import { PAINT_ART_KEY } from '../data/paint';
 import { readStore, writeStore } from './storage';
 
@@ -362,13 +362,12 @@ function initHeroTerminalInteractive(): void {
             if (!raw) return;
             heroHistory.push(raw);
 
-            // Echo the command into the scrollable body
+            // Echo the command into the scrollable body. The markup is static; what the visitor
+            // typed only ever goes in as text, never parsed as HTML.
             const echo = document.createElement('div');
             echo.innerHTML =
-                '<span class="hero-prompt">stephen@lyons:~$ </span>' +
-                '<span class="hero-command">' +
-                raw.replace(/</g, '&lt;').replace(/>/g, '&gt;') +
-                '</span>';
+                '<span class="hero-prompt">stephen@lyons:~$ </span><span class="hero-command"></span>';
+            echo.lastElementChild!.textContent = raw;
             heroBody.appendChild(echo);
 
             // Dispatch via shared terminal engine (loaded by terminal.js)
@@ -433,10 +432,10 @@ function initBootSequence(): void {
     const overlay = document.createElement('div');
     overlay.style.cssText = `
     position: fixed; inset: 0; z-index: 100000;
-    background: #0A0A0A; display: flex;
+    background: var(--bg-primary); display: flex;
     align-items: center; justify-content: center;
     flex-direction: column; font-family: var(--font-body);
-    color: var(--ui, #3cc4ff); font-size: 0.85rem;
+    color: var(--ui); font-size: 0.85rem;
     transition: opacity 0.5s ease;
   `;
 
@@ -566,8 +565,6 @@ function initPaint(): void {
 // ── Accessibility menu (Header.astro) ────────────────────────────────────────
 // Each switch mirrors a data-accessibility-<key> attribute on <html>, persisted as JSON in localStorage.
 // "motion" also drives data-reduce-motion, which stays on regardless when the OS asks for it.
-const ACCESSIBILITY_KEY = 'sl-accessibility';
-
 function initAccessibilityMenu(): void {
     const menu = document.getElementById('accessibility-menu');
     if (!menu) return;
