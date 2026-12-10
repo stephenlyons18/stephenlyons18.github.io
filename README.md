@@ -75,7 +75,6 @@ pnpm format         # Prettier
 | ------------------ | --------------------------------- | ----------------------------------------------------------- |
 | `ci.yml`           | PRs to `main`                     | audit, unit tests, format check, build, e2e on 3 devices (cached) |
 | `deploy.yml`       | push to `main`                    | build and publish `dist/` to the `build` branch (with rollback) |
-| `prettier.yml`     | after deploy                      | auto-format `main`                                          |
 | `health-check.yml` | after deploy                      | probe every live page                                       |
 | `trufflehog.yml`   | after deploy                      | secret-scan `main` and `build` history                      |
 

@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# No token access unless a job asks for it.
+permissions: {}
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -15,11 +18,11 @@ jobs:
     name: TruffleHog Secret Scan
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    timeout-minutes: 15
 
+    # Read-only: the scan reads history and reports in the job log.
     permissions:
       contents: read
-      # Required to post scan results as check runs (optional but useful)
-      checks: write
 
     steps:
       - name: Checkout main branch
@@ -27,6 +30,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
 
       # Scans all commits reachable from HEAD on the main branch.
       # base: "" + head: means "scan entire branch history".
@@ -46,6 +50,7 @@ jobs:
           ref: build
           fetch-depth: 0
           path: build-branch
+          persist-credentials: false
 
       # path: points at the checked-out build branch directory;
       # base: "" + head: build scans the full build branch history.
