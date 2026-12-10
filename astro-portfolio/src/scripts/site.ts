@@ -4,6 +4,7 @@
 
 import { DEFAULT_THEME, THEME_KEY, TITLE_STYLE_KEY } from '../data/themes';
 import { PAINT_ART_KEY } from '../data/paint';
+import { readStore, writeStore } from './storage';
 
 declare global {
     interface Window {
@@ -426,8 +427,8 @@ function initHeaderScroll(): void {
 }
 
 function initBootSequence(): void {
-    if (sessionStorage.getItem('sl-booted')) return;
-    sessionStorage.setItem('sl-booted', '1');
+    // Once per visit. Without storage there's no way to remember it, so it never plays.
+    if (readStore('session', 'sl-booted') || !writeStore('session', 'sl-booted', '1')) return;
 
     const overlay = document.createElement('div');
     overlay.style.cssText = `
@@ -544,12 +545,7 @@ function initPaint(): void {
         if (!window.slPaint) loadPaint().then(() => window.slPaint?.toggle(true));
     });
     document.getElementById('paint-menu')?.addEventListener('toggle', () => void loadPaint());
-    let kept = false;
-    try {
-        kept = sessionStorage.getItem(PAINT_ART_KEY + location.pathname) !== null;
-    } catch {
-        /* no storage: nothing kept */
-    }
+    const kept = readStore('session', PAINT_ART_KEY + location.pathname) !== null;
     if (kept) idle(() => void loadPaint().catch(() => {}));
     // P switches paint on before the engine is here (paint.ts owns the key once it's loaded).
     document.addEventListener('keydown', (e) => {
@@ -583,11 +579,8 @@ function initAccessibilityMenu(): void {
         const prefs: Record<string, boolean> = {};
         for (const s of switches)
             if (s.checked && !s.disabled) prefs[s.dataset['accessibility']!] = true;
-        try {
-            localStorage.setItem(ACCESSIBILITY_KEY, JSON.stringify(prefs));
-        } catch {
-            /* private mode: the choice still applies to this page */
-        }
+        // Without storage the choice still applies to this page.
+        writeStore('local', ACCESSIBILITY_KEY, JSON.stringify(prefs));
     };
     const apply = (key: string, on: boolean) => {
         root.toggleAttribute(`data-accessibility-${key}`, on);
@@ -616,11 +609,7 @@ function initAccessibilityMenu(): void {
     menu.querySelector('[data-accessibility-reset]')?.addEventListener('click', () => {
         headings.reset();
         for (const s of switches) apply(s.dataset['accessibility']!, false);
-        try {
-            localStorage.removeItem(ACCESSIBILITY_KEY);
-        } catch {
-            /* ignore */
-        }
+        writeStore('local', ACCESSIBILITY_KEY, null);
         sync();
     });
     osCalm.addEventListener('change', () => {
@@ -644,14 +633,8 @@ function initHeadingPicker(menu: HTMLElement): { reset: () => void } {
     const themes = [...menu.querySelectorAll<HTMLInputElement>('[data-theme-opt]')];
     const preview = menu.querySelector<HTMLElement>('[data-accessibility-preview]');
     const name = menu.querySelector<HTMLElement>('[data-accessibility-preview-name]');
-    const store = (key: string, value: string | null) => {
-        try {
-            if (value) localStorage.setItem(key, value);
-            else localStorage.removeItem(key);
-        } catch {
-            /* private mode: the choice still applies to this page */
-        }
-    };
+    // Without storage the choice still applies to this page.
+    const store = (key: string, value: string | null) => writeStore('local', key, value || null);
     const label = (input: HTMLInputElement | undefined) =>
         input?.closest('label')?.textContent?.trim() ?? '';
     const sync = () => {
@@ -699,21 +682,33 @@ function initHeadingPicker(menu: HTMLElement): { reset: () => void } {
     };
 }
 
+// Each feature starts on its own (R81): one that throws (an odd browser, blocked storage, an
+// extension's DOM) is reported and skipped, never taking the navigation and the rest down with it.
+const FEATURES: (() => void)[] = [
+    initAccessibilityMenu,
+    initBootSequence,
+    initActiveNav,
+    initMobileNav,
+    initReveal,
+    initWallPieces,
+    initHeroTyping,
+    initHeroTerminalInteractive,
+    initHeaderScroll,
+    initTerminalLoader,
+    initFx,
+    initScrollProgress,
+    initScrubber,
+    initPaint,
+];
+
 function init(): void {
-    initAccessibilityMenu();
-    initBootSequence();
-    initActiveNav();
-    initMobileNav();
-    initReveal();
-    initWallPieces();
-    initHeroTyping();
-    initHeroTerminalInteractive();
-    initHeaderScroll();
-    initTerminalLoader();
-    initFx();
-    initScrollProgress();
-    initScrubber();
-    initPaint();
+    for (const start of FEATURES) {
+        try {
+            start();
+        } catch (e) {
+            console.error(e);
+        }
+    }
 }
 
 if (document.readyState === 'loading') {
