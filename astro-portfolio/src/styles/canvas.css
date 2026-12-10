@@ -1,6 +1,22 @@
 /* Canvas mode (R93): loaded by canvas.js with the canvas, so the site's own CSS doesn't carry it.
    Tokens only; the paint menu and the spot menu reuse the paint menu's styles from global.css. */
 
+/* The synthwave sunset over the train spots (R97): only in themes whose colours suit it. A theme
+   without these tokens gets a plain night sky. */
+:root:not([data-theme]),
+[data-theme='wildstyle'] {
+    --sun-top: var(--spray-yellow);
+    --sun-mid: var(--spray-orange);
+    --sun-bottom: var(--spray-magenta);
+    --sun-haze: var(--title-x1);
+}
+[data-theme='sunset'] {
+    --sun-top: var(--title-top);
+    --sun-mid: var(--spray-yellow);
+    --sun-bottom: var(--spray-magenta);
+    --sun-haze: var(--title-x2);
+}
+
 html.canvas-open {
     overflow: hidden;
 }

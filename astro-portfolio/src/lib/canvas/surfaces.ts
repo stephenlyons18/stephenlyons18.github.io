@@ -550,10 +550,10 @@ interface Layout {
     x0: number;
 }
 function layout(cols: number, rows: number, ratio: number, under: number, gapK: number): Layout {
-    // The car is the canvas (R96): a quarter of the board is sky (the skyline stays), a thin
+    // The car is the canvas (R96, R97): a fifth of the board is sky (the skyline stays), a thin
     // strip is track and ballast, the rest is the car and its trucks, at a real car's proportions.
     const ground = Math.max(3, Math.round(rows * 0.08));
-    const skyRows = Math.max(3, Math.round(rows * 0.26));
+    const skyRows = Math.max(3, Math.round(rows * 0.2));
     const H = Math.max(4, Math.floor((rows - ground - skyRows) / (1 + under)));
     const L = Math.round(H * ratio);
     const gap = Math.max(2, Math.round(H * gapK));
@@ -575,12 +575,59 @@ function cars(cols: number, { L, gap, x0 }: Layout): number[] {
     return out;
 }
 
+/** The sunset's ramp, dark to light: the haze, then the sun's magenta, orange and yellow. */
+const SUN: Ramp = [SLOT.haze, SLOT.sunLo, SLOT.sunMid, SLOT.sunHi];
+
+/**
+ * A synthwave sunset (R97): the low sky glows with the haze, and a sun half set behind the
+ * skyline and the car, yellow at the top to magenta, cut by horizontal stripes that thicken
+ * toward the horizon. Kept small: its radius is at most ~12% of the board's width.
+ */
+function sunset(p: Painter, s: number, carTop: number): [number, number] {
+    const { cols } = p.m;
+    const h0 = Math.round(carTop * 0.25);
+    for (let y = h0; y < carTop; y++) {
+        const f = (y - h0) / Math.max(1, carTop - h0);
+        for (let x = 0; x < cols; x++) p.tone(x, y, f * f * 0.9, [SLOT.bg, SLOT.haze], 1, 1.4);
+    }
+    const r = Math.max(
+        2,
+        Math.min(Math.round((carTop - 3) / 1.2), Math.round(cols * (cols < 120 ? 0.14 : 0.1))),
+    );
+    const cx = Math.round(cols * (0.55 + 0.25 * hash3(1, 2, s + 81)));
+    const cy = carTop - Math.round(r * 0.15); // most of it clears the roof
+    const y0 = cy - r;
+    // Stripes: from ~40% down the disc, each gap thicker and closer than the one above.
+    const gap = new Uint8Array(Math.max(0, carTop - y0));
+    let gy = Math.round(r * 0.4);
+    let sp = Math.max(3, Math.round(r * 0.24));
+    for (let gw = 1; gy < gap.length; gw = Math.min(3, gw + 1)) {
+        for (let k = 0; k < gw && gy + k < gap.length; k++) gap[gy + k] = 1;
+        gy += gw + sp;
+        sp = Math.max(2, sp - 1);
+    }
+    for (let y = Math.max(0, y0 - 3); y < carTop; y++)
+        for (let x = cx - r - 3; x <= cx + r + 3; x++) {
+            const d = Math.hypot(x - cx, y - cy);
+            if (d > r + 0.3) {
+                // A soft glow round the disc.
+                if (d < r + 3 && hash3(x, y, s + 82) < 0.45 - (d - r) * 0.14)
+                    p.put(x, y, 1, SLOT.sunLo, SLOT.haze, 1);
+                continue;
+            }
+            if (y >= y0 && gap[y - y0]) continue;
+            p.tone(x, y, 1 - (0.62 * (y - y0)) / r, SUN, 1, 0.9);
+        }
+    return [cx, r];
+}
+
 /** Night over a yard: stars, a city skyline (lit windows, a water tank or two), yard lights. */
-function yard(p: Painter, s: number, carTop: number, horizon: number): void {
+function yard(p: Painter, s: number, carTop: number, horizon: number, sun = false): void {
     const { cols } = p.m;
     sky(p, s, horizon);
+    const [sunX, sunR] = sun ? sunset(p, s, carTop) : [-1e9, 0];
     // Buildings rise up to ~60% of the sky over the car's roof.
-    const above = Math.max(2, Math.round(carTop * 0.62));
+    const above = Math.max(2, Math.round(carTop * (sun ? 0.45 : 0.62)));
     let x = -Math.floor(hash3(0, 0, s + 50) * 8);
     for (let b = 0; x < cols; b++) {
         const w = 5 + Math.floor(hash3(b, 1, s + 50) * 14);
@@ -611,9 +658,11 @@ function yard(p: Painter, s: number, carTop: number, horizon: number): void {
     }
     // Yard lights on tall poles, a soft glow round each lamp.
     for (let k = 0; k < Math.max(1, Math.round(cols / 160)); k++) {
-        const px = Math.floor(
+        let px = Math.floor(
             ((k + 0.3 + hash3(k, 7, s + 50) * 0.4) * cols) / Math.max(1, Math.round(cols / 160)),
         );
+        // Never across the sun.
+        if (Math.abs(px - sunX) < sunR + 6) px = sunX + (px < sunX ? -1 : 1) * (sunR + 6);
         const py = Math.max(2, Math.round(carTop * 0.3));
         for (let y = py; y < horizon; y++) p.tone(px, y, 0.3, GREY, 0.9, 0);
         for (let dy = -3; dy <= 3; dy++)
@@ -713,14 +762,14 @@ function ghosts(
  * reporting marks and capacity data (made up), ladders and grab irons at the corners, the brake
  * wheel at one end, three-piece trucks with their springs, knuckle couplers between cars.
  */
-function boxcar(p: Painter, s: number, wear: number): void {
+function boxcar(p: Painter, s: number, wear: number, o: SurfaceOpts): void {
     const { cols } = p.m;
     const lay = layout(cols, p.m.rows, 4.4, 0.36, 0.06);
     const { H, L, gap, top, rail } = lay;
     const wr = Math.max(2, Math.round(H * 0.11));
     const wy = rail - 1 - wr; // the treads sit on the rail
     const sill = top + H;
-    yard(p, s, top, top + Math.round(H * 0.7));
+    yard(p, s, top, top + Math.round(H * 0.7), o.sun);
     const post = Math.max(5, Math.round(L / 19));
     const dw = Math.round(L * 0.2);
     const d0 = Math.round(L * 0.42);
@@ -926,13 +975,13 @@ function freightTruck(p: Painter, tx: number, wy: number, r: number): void {
  * grab poles), a route bullet and a destination sign, fluted steel below the belt rail, car
  * numbers, equipment boxes under the floor, two-wheel trucks, the gangway and coupler between cars.
  */
-function subway(p: Painter, s: number, wear: number): void {
+function subway(p: Painter, s: number, wear: number, o: SurfaceOpts): void {
     const { cols } = p.m;
     const lay = layout(cols, p.m.rows, 5, 0.3, 0.05);
     const { H, L, gap, top, rail } = lay;
     const wr = Math.max(2, Math.round(H * 0.115));
     const wy = rail - 1 - wr; // the treads sit on the rail
-    yard(p, s, top, top + Math.round(H * 0.75));
+    yard(p, s, top, top + Math.round(H * 0.75), o.sun);
     const roofH = Math.max(2, Math.round(H * 0.08));
     const rc = Math.max(1, Math.round(H * 0.07));
     const winTop = Math.max(roofH + 3, Math.round(H * 0.24));
@@ -1290,7 +1339,12 @@ function gate(p: Painter, s: number, wear: number): void {
                     p.put(x, y, 2, SLOT.deep, SLOT.bg, 0.9);
 }
 
-const MAKERS: Record<SurfaceId, (p: Painter, s: number, wear: number) => void> = {
+/** Options a theme sets: `sun` draws a synthwave sunset over the yard (R97). */
+export interface SurfaceOpts {
+    sun?: boolean;
+}
+
+const MAKERS: Record<SurfaceId, (p: Painter, s: number, wear: number, o: SurfaceOpts) => void> = {
     brick,
     concrete,
     boxcar,
@@ -1306,9 +1360,10 @@ export function makeSurface(
     rows: number,
     seed: number,
     wear: number,
+    opts: SurfaceOpts = {},
 ): SurfaceMap {
     const p = new Painter(Math.max(1, Math.floor(cols)), Math.max(1, Math.floor(rows)));
-    MAKERS[id](p, seed >>> 0, clamp(Math.round(wear), 0, 2));
+    MAKERS[id](p, seed >>> 0, clamp(Math.round(wear), 0, 2), opts);
     return p.m;
 }
 

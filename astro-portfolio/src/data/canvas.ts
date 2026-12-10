@@ -101,6 +101,10 @@ export const SLOT = {
     glint: 8,
     water: 9,
     deep: 10,
+    sunHi: 11,
+    sunMid: 12,
+    sunLo: 13,
+    haze: 14,
 } as const;
 export type Slot = (typeof SLOT)[keyof typeof SLOT];
 
@@ -116,6 +120,12 @@ export const SLOT_TOKENS: { token: string; mix: number }[] = [
     { token: '--white', mix: 0.42 }, // glint: highlights, edges catching light
     { token: '--ui-2', mix: 0.6 }, // water
     { token: '--title-x2', mix: 0.6 }, // deep: shadows, glass, grime
+    // The synthwave sunset over the yard (R97). Only some themes set these (canvas.css); where a
+    // theme doesn't, the canvas draws no sun.
+    { token: '--sun-top', mix: 0.92 }, // sunHi
+    { token: '--sun-mid', mix: 0.9 }, // sunMid
+    { token: '--sun-bottom', mix: 0.85 }, // sunLo
+    { token: '--sun-haze', mix: 0.34 }, // haze: the glow low in the sky
 ];
 
 /** What the canvas remembers (localStorage): the spot, its wear, and each spot's variant seed. */

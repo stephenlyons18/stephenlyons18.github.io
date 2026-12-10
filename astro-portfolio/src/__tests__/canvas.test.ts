@@ -23,6 +23,7 @@ import {
 import { BR, LEVEL_MASK, TL, TR } from '../lib/paint/spray';
 
 const css = readFileSync(new URL('../styles/global.css', import.meta.url), 'utf8');
+const canvasCss = readFileSync(new URL('../styles/canvas.css', import.meta.url), 'utf8');
 const SIZES: [number, number][] = [
     [320, 170], // desktop
     [227, 118], // laptop
@@ -49,10 +50,10 @@ describe('canvas data', () => {
         expect(by.channel!.slope).toBeLessThan(1);
     });
 
-    test('every colour slot is a token global.css defines', () => {
+    test('every colour slot is a token global.css (or, for the sunset, canvas.css) defines', () => {
         expect(SLOT_TOKENS).toHaveLength(Object.keys(SLOT).length);
         for (const { token, mix } of SLOT_TOKENS) {
-            expect(css).toMatch(new RegExp(`${token}:`));
+            expect(token.startsWith('--sun-') ? canvasCss : css).toMatch(new RegExp(`${token}:`));
             expect(mix).toBeGreaterThan(0);
             expect(mix).toBeLessThanOrEqual(1);
         }
@@ -203,6 +204,50 @@ describe('surfaces', () => {
                     rail = [...Array(cols).keys()].every((x) => m.dot[y * cols + x] === SLOT.glint);
                 expect(rail, `${id} ${cols}×${rows}`).toBe(true);
             }
+    });
+});
+
+describe('synthwave sunset (R97)', () => {
+    const sunSlots = new Set<number>([SLOT.sunHi, SLOT.sunMid, SLOT.sunLo, SLOT.haze]);
+    const sunCells = (m: ReturnType<typeof makeSurface>) =>
+        [...m.dot.keys()].filter((i) => m.level[i]! > 0 && sunSlots.has(m.dot[i]!)).length;
+
+    test('drawn only when the theme asks for it, and only over the trains', () => {
+        for (const [cols, rows] of SIZES.slice(0, 3)) {
+            for (const id of ['boxcar', 'subway'] as const) {
+                expect(sunCells(makeSurface(id, cols, rows, 1, 1)), id).toBe(0);
+                expect(
+                    sunCells(makeSurface(id, cols, rows, 1, 1, { sun: true })),
+                    id,
+                ).toBeGreaterThan(40);
+            }
+            for (const id of ['brick', 'concrete', 'channel', 'gate'] as const)
+                expect(sunCells(makeSurface(id, cols, rows, 1, 1, { sun: true })), id).toBe(0);
+        }
+    });
+
+    test('the sun stays in the top fifth or so, and small', () => {
+        for (const [cols, rows] of SIZES.slice(0, 3)) {
+            const m = makeSurface('subway', cols, rows, 4, 0, { sun: true });
+            let lowest = 0;
+            let left = cols;
+            let right = 0;
+            for (let y = 0; y < rows; y++)
+                for (let x = 0; x < cols; x++) {
+                    const d = m.dot[y * cols + x]!;
+                    if (!m.level[y * cols + x] || (d !== SLOT.sunHi && d !== SLOT.sunMid)) continue;
+                    lowest = Math.max(lowest, y);
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                }
+            expect(lowest / rows, `${cols}×${rows}`).toBeLessThan(0.24);
+            expect((right - left + 1) / cols, `${cols}×${rows}`).toBeLessThan(0.32);
+        }
+    });
+
+    test('sun slots read their own tokens, never the accent', () => {
+        for (const k of ['sunHi', 'sunMid', 'sunLo', 'haze'] as const)
+            expect(SLOT_TOKENS[SLOT[k]]!.token).toMatch(/^--sun-/);
     });
 });
 
