@@ -8,8 +8,8 @@
 import type { Chunk } from './surface';
 
 /** Float and byte fields kept per cell. */
-const NF = 3;
-const NB = 5;
+const NF = 4;
+const NB = 6;
 
 export class Step {
     /** Cells journaled: absolute index (row × cols + column) and their values. */
@@ -31,11 +31,13 @@ export class Step {
         this.f[n * NF] = c.cover[i]!;
         this.f[n * NF + 1] = c.wet[i]!;
         this.f[n * NF + 2] = c.time[i]!;
+        this.f[n * NF + 3] = c.build[i]!;
         this.b[n * NB] = c.color[i]!;
         this.b[n * NB + 1] = c.bead[i]!;
         this.b[n * NB + 2] = c.streak[i]!;
         this.b[n * NB + 3] = c.under[i]!;
         this.b[n * NB + 4] = c.ulevel[i]!;
+        this.b[n * NB + 5] = c.utier[i]!;
     }
 
     /** Exchange cell n's kept values with chunk c's cell i. */
@@ -52,7 +54,10 @@ export class Step {
         t = c.time[i]!;
         c.time[i] = f[n * NF + 2]!;
         f[n * NF + 2] = t;
-        for (const [k, a] of [c.color, c.bead, c.streak, c.under, c.ulevel].entries()) {
+        t = c.build[i]!;
+        c.build[i] = f[n * NF + 3]!;
+        f[n * NF + 3] = t;
+        for (const [k, a] of [c.color, c.bead, c.streak, c.under, c.ulevel, c.utier].entries()) {
             t = a[i]!;
             a[i] = b[n * NB + k]!;
             b[n * NB + k] = t;
@@ -84,9 +89,9 @@ export class Step {
     }
 }
 
-/** Most steps kept, and most journaled cells across them (~25 MB of values). */
+/** Most steps kept, and most journaled cells across them (26 bytes of values each, ~31 MB). */
 export const MAX_STEPS = 100;
-export const MAX_CELLS = 1_500_000;
+export const MAX_CELLS = 1_200_000;
 
 /** The undo and redo stacks for one surface. */
 export class History {

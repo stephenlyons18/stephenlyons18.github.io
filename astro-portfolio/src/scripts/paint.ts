@@ -34,6 +34,7 @@ import {
     type FlowId,
 } from '../data/paint';
 import { rng } from '../lib/ansi/grid';
+import { buildShades } from '../lib/paint/build';
 import { Drips } from '../lib/paint/drips';
 import {
     BL,
@@ -117,7 +118,8 @@ interface Tile {
     y1: number;
 }
 let tiles = new Map<number, Tile>();
-const pixels: number[] = [];
+/** Pixels per palette index and shade of build (R103), worked out once per colour. */
+const pixels: number[][] = [];
 const pixelHex: string[] = [];
 
 function ensureLayer(): void {
@@ -207,13 +209,13 @@ function dropTile(index: number): void {
     tiles.delete(index);
 }
 
-function pixelOf(i: number): number {
+function pixelOf(i: number, tier: number): number {
     const hex = surface.palette[i]!;
     if (pixelHex[i] !== hex) {
         pixelHex[i] = hex;
-        pixels[i] = hexToPixel(hex);
+        pixels[i] = buildShades(hex).map(hexToPixel);
     }
-    return pixels[i]!;
+    return pixels[i]![tier]!;
 }
 
 function drawCell(
@@ -224,10 +226,12 @@ function drawCell(
     color: number,
     under: number,
     underColor: number,
+    tier: number,
+    underTier: number,
 ): void {
     const t = tileFor(c);
-    const p = mask ? pixelOf(color) : 0;
-    const u = under ? pixelOf(underColor) : 0;
+    const p = mask ? pixelOf(color, tier) : 0;
+    const u = under ? pixelOf(underColor, underTier) : 0;
     const o = y * 2 * t.w + x * 2;
     // Top coat dots, then the under layer through the gaps (the two masks never overlap).
     t.px[o] = mask & TL ? p : under & TL ? u : 0;
@@ -1038,8 +1042,9 @@ function drawPreview(): void {
     const ctx = previewCv.getContext('2d')!;
     const img = ctx.createImageData(previewCv.width, previewCv.height);
     const px = new Uint32Array(img.data.buffer);
-    const p = hexToPixel(colorHex);
-    s.update(0, (_c, cx, cy, m) => {
+    const shades = buildShades(colorHex).map(hexToPixel);
+    s.update(0, (_c, cx, cy, m, _col, _u, _ucol, tier) => {
+        const p = shades[tier]!;
         const o = cy * 2 * previewCv.width + cx * 2;
         if (m & TL) px[o] = p;
         if (m & TR) px[o + 1] = p;

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { buildShades } from '../src/lib/paint/build';
 
 // The canvas (R93; its own page, /canvas/, since R99): opened from the paint menu with a dither
 // dissolve, paint a graffiti spot, kept per spot, follows the theme, exports a PNG, and Back returns
@@ -144,11 +145,11 @@ async function settled(page: Page) {
     return last;
 }
 
-/** Paint pixels of a colour (#rrggbb) inside a client rect of the board. */
+/** Paint pixels of a colour (#rrggbb), in any of its shades of build (R103), in a client rect. */
 const pixelsOf = (page: Page, hex: string, r: { x: number; y: number; w: number; h: number }) =>
     page.evaluate(
-        ([hex, r]) => {
-            const n = parseInt(hex.slice(1), 16);
+        ([shades, r]) => {
+            const want = new Set(shades.map((h) => parseInt(h.slice(1), 16)));
             let count = 0;
             for (const cv of document.querySelectorAll<HTMLCanvasElement>(
                 '.canvas .paint-layer canvas',
@@ -163,11 +164,40 @@ const pixelsOf = (page: Page, hex: string, r: { x: number; y: number; w: number;
                 if (x1 <= x0 || y1 <= y0) continue;
                 const d = cv.getContext('2d')!.getImageData(x0, y0, x1 - x0, y1 - y0).data;
                 for (let i = 0; i < d.length; i += 4)
-                    if (d[i + 3] && ((d[i]! << 16) | (d[i + 1]! << 8) | d[i + 2]!) === n) count++;
+                    if (d[i + 3] && want.has((d[i]! << 16) | (d[i + 1]! << 8) | d[i + 2]!)) count++;
             }
             return count;
         },
-        [hex, r] as const,
+        [buildShades(hex), r] as const,
+    );
+
+/** The paint colour (#rrggbb) most of a box (±r dots) around a client point shows, or null. */
+const paintAt = (page: Page, x: number, y: number, r = 4) =>
+    page.evaluate(
+        ([x, y, r]) => {
+            const n = new Map<number, number>();
+            for (const cv of document.querySelectorAll<HTMLCanvasElement>(
+                '.canvas .paint-layer canvas',
+            )) {
+                const b = cv.getBoundingClientRect();
+                const kx = cv.width / b.width;
+                const ky = cv.height / b.height;
+                const cx = Math.floor((x - b.left) * kx);
+                const cy = Math.floor((y - b.top) * ky);
+                if (cx < r || cy < r || cx >= cv.width - r || cy >= cv.height - r) continue;
+                const d = cv
+                    .getContext('2d')!
+                    .getImageData(cx - r, cy - r, 2 * r + 1, 2 * r + 1).data;
+                for (let i = 0; i < d.length; i += 4)
+                    if (d[i + 3]) {
+                        const k = (d[i]! << 16) | (d[i + 1]! << 8) | d[i + 2]!;
+                        n.set(k, (n.get(k) ?? 0) + 1);
+                    }
+            }
+            const top = [...n].sort((a, b) => b[1] - a[1])[0];
+            return top ? '#' + top[0].toString(16).padStart(6, '0') : null;
+        },
+        [x, y, r] as const,
     );
 
 /** Pick swatch `i` in the paint menu (opened from the bar) and close it; returns its colour. */
@@ -386,6 +416,36 @@ test.describe('mouse', () => {
         expect(
             await pixelsOf(page, second, { x: box.x, y: box.y, w: box.width, h: box.height }),
         ).toBe(0);
+    });
+
+    test('R103: a quick pass is a light coat; holding on builds it up to the colour picked', async ({
+        page,
+    }) => {
+        await openCanvas(page);
+        const box = (await page.locator('.canvas__board').boundingBox())!;
+        const picked = await pickSwatch(page, 0);
+        await drag(page, [box.x + 40, box.y + 80], [box.x + 340, box.y + 80], 10);
+        await page.mouse.move(box.x + 200, box.y + 240);
+        await page.mouse.down();
+        await page.waitForTimeout(1500);
+        await page.mouse.up();
+        await settled(page);
+        const pass = await paintAt(page, box.x + 190, box.y + 80);
+        const held = await paintAt(page, box.x + 200, box.y + 240, 1);
+        expect(held).toBe(picked);
+        expect(pass).not.toBeNull();
+        expect(pass).not.toBe(picked);
+        // A light coat of the same colour: darker and duller, not another hue.
+        const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+        const [p, k] = [rgb(pass!), rgb(picked)];
+        expect(Math.max(...p)).toBeLessThan(Math.max(...k));
+        expect(p.indexOf(Math.max(...p))).toBe(k.indexOf(Math.max(...k)));
+        // Kept: a reload brings both shades back as they were.
+        await expect.poll(() => kept(page, 'brick')).toBeGreaterThan(20);
+        await page.reload();
+        await ready(page);
+        await expect.poll(() => paintAt(page, box.x + 200, box.y + 240, 1)).toBe(picked);
+        expect(await paintAt(page, box.x + 190, box.y + 80)).toBe(pass);
     });
 
     test('Clear wipes the board and its kept copy; the page passes axe', async ({ page }) => {

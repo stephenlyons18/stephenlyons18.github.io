@@ -56,7 +56,9 @@ Press **Ctrl+K** / **⌘K** (or the `>_` button) on any page; the homepage hero 
 The can in the bottom-right corner (or **P**) switches paint mode on; **Esc**, **P** or the can again switch it off.
 The sliders button beside it opens the menu: colour (the theme's palette, a colour wheel or a hex), cap, width
 (each cap's real line width, like distance from the wall), drips (off / some / lots), flow (thick / normal /
-thin paint), keep paint, and clear. Drips taper as they run and pick up wet paint on the way.
+thin paint), keep paint, and clear. Drips taper as they run and pick up wet paint on the way. Paint builds up:
+one pass is a light coat, and holding on (or going over it again) deepens it through a second coat to the colour
+picked, which is also where it starts to run.
 **Shift + scroll** or **[ ]** change the width; the chisel's nib turns with the menu's dial, **Alt + scroll** or
 **Shift + [ ]** (or a pen's barrel rotation). A pen's pressure sets the flow. On touch, one finger
 sprays and two fingers scroll; with paint off, nothing you do paints.
@@ -78,7 +80,7 @@ paint and the export never change with it.
 everywhere, and the spot re-colours with the theme. Under reduced motion the spot still shows and exports, and
 the page says how to turn painting back on.
 Paint feels the spot: it sticks less in mortar, cracks and grooves, porous masonry soaks it (fewer, shorter
-drips than on a train), runs slow on the channel's slope and end at its water, and a can held down for long cools,
+drips than on a train, and it takes longer to build up), runs slow on the channel's slope and end at its water, and a can held down for long cools,
 weakens and sputters until you let go for a moment.
 
 ## Develop
