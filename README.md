@@ -58,6 +58,9 @@ The sliders button beside it opens the menu: colour (the theme's palette, a colo
 thin paint), keep paint, and clear. Drips taper as they run and pick up wet paint on the way.
 **Shift + scroll** or **[ ]** change the width. A pen's pressure sets the flow. On touch, one finger
 sprays and two fingers scroll; with paint off, nothing you do paints.
+**Ctrl + Z** (Cmd + Z) undoes one stroke at a time, drips and all, and **Ctrl + Shift + Z** or **Ctrl + Y**
+redoes; **Clear** can be undone too. The undo button beside the kit (and in the canvas bar) does the same by
+tap. Undo is for the visit; a text field keeps its own Ctrl + Z.
 
 **Open canvas** (in the menu) paints a graffiti spot instead of the page: pick the spot, its wear (fresh / worn /
 wrecked) and a new variant from **Spot**; the paint menu works the same inside it; paint is kept per spot (in

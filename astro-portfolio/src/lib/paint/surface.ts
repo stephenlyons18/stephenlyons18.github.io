@@ -10,6 +10,7 @@
  * the shade ramp, █ ▓ ▒ ░ and gone, over FADE seconds: an ANSI dissolve rather than an alpha fade.
  */
 import { FULL, LEVEL_MASK, UNDER_MASK, dotCount, levelOf } from './spray';
+import { Step } from './undo';
 
 export const CHUNK_ROWS = 64;
 /** Bytes per cell in serialized kept paint. */
@@ -119,6 +120,8 @@ export class Surface {
     fading = true;
     /** The surface under the paint (canvas mode); null is the page's smooth wall. */
     texture: Texture | null = null;
+    /** The undo step being recorded (R98): every cell changed while it's set is journaled first. */
+    step: Step | null = null;
     constructor(
         public cols: number,
         public rows: number,
@@ -161,6 +164,7 @@ export class Surface {
         const c = this.chunk(y, true)!;
         const ly = y - c.index * CHUNK_ROWS;
         const i = ly * this.cols + x;
+        this.note(c, i);
         const age = now - c.time[i]!;
         // A different colour always goes on top: what shows now becomes the under layer.
         if (c.color[i] !== color) this.overlay(c, i, color, now);
@@ -197,7 +201,10 @@ export class Surface {
     /** Set a cell's wet load (paint over the threshold has run off into a drip). */
     setWet(x: number, y: number, wet: number): void {
         const c = this.chunk(y);
-        if (c && this.inside(x, y)) c.wet[(y - c.index * CHUNK_ROWS) * this.cols + x] = wet;
+        if (!c || !this.inside(x, y)) return;
+        const i = (y - c.index * CHUNK_ROWS) * this.cols + x;
+        this.note(c, i);
+        c.wet[i] = wet;
     }
 
     /**
@@ -209,6 +216,7 @@ export class Surface {
         const c = this.chunk(y, true)!;
         const ly = y - c.index * CHUNK_ROWS;
         const i = ly * this.cols + x;
+        this.note(c, i);
         if (c.color[i] !== color) this.overlay(c, i, color, now);
         this.dryTo(c, i, now);
         if (bits === FULL) {
@@ -220,6 +228,45 @@ export class Surface {
         }
         c.time[i] = now;
         c.touch(x, ly);
+    }
+
+    /** Journal cell i of chunk c into the step being recorded, if any (R98). */
+    private note(c: Chunk, i: number): void {
+        this.step?.note(c.index * CHUNK_ROWS * this.cols + i, c, i);
+    }
+
+    /**
+     * Undo or redo a step (R98): swap its kept cells with what the surface has now, so the same
+     * swap again puts them back. A Clear's chunks swap with the surface's (`onDrop` gets each
+     * chunk that goes, so its canvas can go too).
+     */
+    swap(s: Step, onDrop?: (c: Chunk) => void): void {
+        if (s.chunks) {
+            const had = new Map(this.chunks);
+            this.chunks.clear();
+            for (const c of had.values()) onDrop?.(c);
+            for (const [i, c] of s.chunks) {
+                // Its canvas went with it: everything redraws.
+                c.shown.fill(0);
+                c.dx0 = c.px0;
+                c.dx1 = c.px1;
+                c.dy0 = c.py0;
+                c.dy1 = c.py1;
+                this.chunks.set(i, c);
+            }
+            s.chunks = had;
+            return;
+        }
+        const W = this.cols;
+        for (let n = 0; n < s.n; n++) {
+            const k = s.cell[n]!;
+            const y = Math.floor(k / W);
+            if (y >= this.rows) continue;
+            const c = this.chunk(y, true)!;
+            const i = k - c.index * CHUNK_ROWS * W;
+            s.swapCell(n, c, i);
+            c.touch(k - y * W, y - c.index * CHUNK_ROWS);
+        }
     }
 
     /** Bring a cell's wet load up to `now` before its paint time moves there. */
@@ -241,6 +288,7 @@ export class Surface {
         if (!w) return 0;
         const c = this.chunk(y)!;
         const i = (y - c.index * CHUNK_ROWS) * this.cols + x;
+        this.note(c, i);
         // Scaled where it's stored, so what's left keeps drying on the same clock.
         c.wet[i] = c.wet[i]! * (1 - frac);
         return w * frac;
@@ -253,6 +301,7 @@ export class Surface {
         if (!c) return;
         const ly = y - c.index * CHUNK_ROWS;
         const i = ly * this.cols + x;
+        this.note(c, i);
         if (on) {
             if (c.color[i] !== color) this.overlay(c, i, color, now);
             this.dryTo(c, i, now);

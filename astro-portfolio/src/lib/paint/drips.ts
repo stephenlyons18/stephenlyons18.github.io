@@ -20,6 +20,7 @@
  * - Viscosity (src/data/paint.ts FLOWS) scales the speed and what each row of stem costs.
  */
 import { toothAt, type Surface } from './surface';
+import type { Step } from './undo';
 import { BL, BR, FULL, TL, TR } from './spray';
 
 /** Wet coats a stopped bead holds against gravity. */
@@ -74,6 +75,8 @@ export interface Drip {
     seed: number;
     /** Bead dots it has put down: [x, y, bits] triples, so a moving head can take them back. */
     bead: number[];
+    /** The undo step (R98) that started it: what it paints goes into that step. */
+    step: Step | null;
 }
 
 /**
@@ -181,15 +184,19 @@ export class Drips {
             still: 0,
             seed: (this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0),
             bead: [],
+            step: this.surface.step,
         });
     }
 
     /** Advance every run by dt seconds. Returns true while any is still moving or settling. */
     step(dt: number, now: number): boolean {
         const s = this.surface;
+        const recording = s.step;
         dt = Math.min(dt, 0.05); // a long frame (tab switch) mustn't teleport heads
         for (let k = this.list.length - 1; k >= 0; k--) {
             const d = this.list[k]!;
+            // A run's paint belongs to the stroke that started it, even after a new one begins.
+            s.step = d.step;
             // Over wet paint the head slides; over dry wall it catches on the roughness, and on a
             // textured surface (R94) on its recesses too: a run slows crossing a mortar joint or a
             // gate's groove. Smooth steel lets it slide; a sloped wall has less gravity along it.
@@ -235,6 +242,7 @@ export class Drips {
             this.placeBead(d, now);
             if (d.still > SETTLE) this.list.splice(k, 1);
         }
+        s.step = recording;
         return this.list.length > 0;
     }
 
@@ -250,6 +258,12 @@ export class Drips {
         for (let i = 0; i < want.length; i += 3)
             s.bead(want[i]!, want[i + 1]!, want[i + 2]!, true, d.color, now);
         d.bead = want;
+    }
+
+    /** Stop the runs a step started (it's being undone: its journal puts their paint back). */
+    drop(step: Step): void {
+        for (let k = this.list.length - 1; k >= 0; k--)
+            if (this.list[k]!.step === step) this.list.splice(k, 1);
     }
 
     clear(): void {

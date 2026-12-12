@@ -51,6 +51,7 @@ dialog.setAttribute('aria-labelledby', 'canvas-title');
 dialog.innerHTML = `<div class="canvas__bar">
 <p class="canvas__title" id="canvas-title">Canvas</p>
 <button type="button" popovertarget="canvas-spots" aria-haspopup="dialog"><span class="canvas__sr">Spot: </span><span data-canvas-spot-label></span></button>
+<button type="button" class="canvas__undo" data-paint-undo disabled title="Undo (Ctrl+Z)"><svg viewBox="0 0 9 9" width="14" height="14" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 3h1v2H0zM1 2h1v4H1zM2 1h1v6H2zM3 3h5v2H3zM7 4h2v4H7zM3 7h5v2H3z"></path></svg>Undo</button>
 <button type="button" popovertarget="paint-menu" aria-haspopup="dialog">Paint</button>
 <button type="button" class="canvas__export" data-canvas-export>Export PNG</button>
 <button type="button" class="canvas__close" data-canvas-close aria-label="Close canvas">✕</button>
@@ -204,7 +205,7 @@ async function open(): Promise<void> {
     say(
         matchMedia('(pointer: coarse)').matches
             ? 'One finger sprays. Your canvas is kept until you clear it.'
-            : 'Drag to spray, [ and ] for width. Your canvas is kept until you clear it.',
+            : 'Drag to spray, [ and ] for width, Ctrl+Z to undo. Your canvas is kept until you clear it.',
     );
 }
 
