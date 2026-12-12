@@ -76,6 +76,16 @@ html.canvas-open {
     color: var(--ui);
     border-color: var(--ui);
 }
+.canvas__bar .canvas__undo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+.canvas__bar button:disabled {
+    color: var(--text-muted);
+    border-color: var(--border);
+    cursor: default;
+}
 .canvas__bar .canvas__export {
     color: var(--bg-primary);
     background: var(--ui);

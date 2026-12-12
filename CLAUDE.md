@@ -165,6 +165,9 @@ pnpm preview        # serve dist/
     when the page has kept paint. Never under reduced motion. Its rAF loop runs only while a can is held, a drip
     runs or paint fades, then stops. Paint logic (caps, surface, drips) is pure and unit-tested in
     `src/lib/paint/`; options in `src/data/paint.ts`; the kit and menu are static in `PaintKit.astro`.
+    Undo (R98): the surface journals each cell a step (a stroke and its drips, or a Clear) first changes,
+    and undo/redo swap those back (`src/lib/paint/undo.ts`). Anything that changes paint cells must go
+    through `Surface` methods, or undo won't see it.
   - paint.js loads `canvas.js` + `canvas.css` (canvas mode, R93) the first time the menu's **Open canvas** is
     used. The canvas is a modal `<dialog>`; paint.ts paints its board through `window.slPaint.board()`
     (types in `src/scripts/paintApi.ts`, type-only, so `site.js` gains no bytes), keeping each spot's paint in

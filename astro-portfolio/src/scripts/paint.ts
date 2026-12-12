@@ -12,6 +12,8 @@
      report into chunk canvases, one 3px dither dot per canvas pixel, scaled up crisp.
    - One rAF loop, only while something is moving: a held can, a running drip, or paint fading out.
      It stops by itself when the page is still (ux.spec: no idle rAF).
+   - Undo (R98): each stroke (with the drips it starts) and each Clear is a step. Ctrl/Cmd + Z
+     undoes, Ctrl/Cmd + Shift + Z or Ctrl + Y redoes, and the kit (or the canvas bar) has a button.
    ============================================================ */
 
 import {
@@ -52,6 +54,7 @@ import {
 } from '../lib/paint/spray';
 import { canZip, fromB64, gunzip, gzip, toB64 } from '../lib/paint/pack';
 import { CELL_BYTES, CHUNK_ROWS, Surface, type Chunk } from '../lib/paint/surface';
+import { History, Step } from '../lib/paint/undo';
 import type { BoardOpts, CanvasApi, PaintApi } from './paintApi';
 import { clearStore, readStore, writeStore } from './storage';
 
@@ -93,6 +96,8 @@ function resolveColor(): void {
 let layer: HTMLDivElement | null = null;
 let surface = new Surface(0, 0);
 let drips = new Drips(surface);
+/** Undo and redo for what's being painted (R98): the page's, or the board's while one is open. */
+let history = new History();
 /** The Flow option's viscosity, for every Drips the page makes. */
 const viscosity = () => FLOWS.find((f) => f.id === settings.flow)!;
 drips.viscosity = viscosity();
@@ -151,12 +156,24 @@ function measure(): void {
     const fading = surface.fading;
     // Deleting the entry being visited is safe in a Map's for-of.
     for (const i of tiles.keys()) dropTile(i);
+    // Steps index cells by row × cols and colours by palette index: only a change of width or cell
+    // size un-aligns them (the page growing or shrinking, as a phone page does while it loads,
+    // keeps them, and the stroke going on).
+    const recording = surface.step;
+    const aligned = cols === surface.cols && next === cell;
+    const palette = surface.palette.slice(1);
     cell = next;
     surface = new Surface(cols, rows);
     surface.fading = fading;
+    surface.palette.push(...palette);
     drips = new Drips(surface);
     drips.viscosity = viscosity();
     if (had) surface.load(had.palette, had.data, now, scale);
+    if (aligned) surface.step = recording;
+    else {
+        history.clear();
+        syncUndo();
+    }
     board?.onGrid(cols, rows, cell);
     wake();
 }
@@ -253,6 +270,11 @@ function frame(ms: number): void {
     if (stroke || running || fading) wake();
     else {
         last = 0;
+        // Fading paint that has all gone leaves nothing to undo.
+        if (surface.fading && history.canUndo) {
+            history.clear();
+            syncUndo();
+        }
         // The board is kept as soon as it's still (not only when the page goes away).
         if (board && boardDirty) void saveBoard();
     }
@@ -441,6 +463,8 @@ function onDown(e: PointerEvent): void {
             sprayed: false,
         };
         ring.classList.add('is-spraying');
+        // Everything this stroke changes, and the runs it starts, is one undo step.
+        surface.step = history.begin();
         // The can warmed up while the button was up.
         cool(performance.now() / 1000, false);
         if (e.pointerType !== 'touch') showTip();
@@ -492,7 +516,37 @@ bindCapture(capture);
 function endStroke(): void {
     stroke = null;
     ring.classList.remove('is-spraying');
+    if (surface.step) {
+        history.end(surface.step);
+        surface.step = null;
+        syncUndo();
+    }
 }
+
+// ── Undo and redo (R98) ──────────────────────────────────────────────────────────────────────
+/** One step back (or, with `redo`, forward again): its runs stop, its cells swap back. */
+function undo(redo = false): void {
+    endStroke();
+    const s = redo ? history.redo() : history.undo();
+    if (!s) return;
+    drips.drop(s);
+    surface.swap(s, (c) => dropTile(c.index));
+    if (board) boardDirty = true;
+    else if (s.chunks && keeping()) saveArt();
+    syncUndo();
+    wake();
+}
+/** The undo buttons: the kit's shows only when there's something to undo; the canvas bar's greys out. */
+function syncUndo(): void {
+    const any = history.canUndo;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-paint-undo]')) {
+        if (b.dataset.paintUndo === 'hide') b.hidden = !any;
+        else b.disabled = !any;
+    }
+}
+document.addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest('[data-paint-undo]')) undo();
+});
 
 // ── The spray cursor ─────────────────────────────────────────────────────────────────────────
 const ring = document.createElement('div');
@@ -644,6 +698,17 @@ const typing = (t: EventTarget | null) =>
 
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Shift') return bindWheel(on || !!board);
+    // Undo and redo, unless a field or the terminal has the keys (their own undo wins).
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !motionOff() && !typing(e.target)) {
+        const k = e.key.toLowerCase();
+        const redo = (k === 'z' && e.shiftKey) || (k === 'y' && !e.metaKey);
+        if ((k === 'z' || redo) && !document.querySelector('.terminal-overlay.active')) {
+            if (!(redo ? history.canRedo : history.canUndo)) return;
+            e.preventDefault();
+            undo(redo);
+        }
+        return;
+    }
     if (motionOff() || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
     // On a board paint is always on, and Escape belongs to the canvas dialog.
     if (board) {
@@ -749,6 +814,9 @@ for (const r of radios('paint-flow'))
 sizeInput?.addEventListener('input', () => setSize(Number(sizeInput.value)));
 keep?.addEventListener('change', () => {
     surface.setFading(!keep.checked, performance.now() / 1000);
+    // Every cell's paint time just moved: old steps would put back stale times.
+    history.clear();
+    syncUndo();
     // On a board the switch is the canvas's own (on by default); the page's stays as it was.
     if (board) {
         board.keep = keep.checked;
@@ -760,11 +828,26 @@ keep?.addEventListener('change', () => {
 });
 onSwitch?.addEventListener('change', () => setOn(onSwitch.checked));
 function clearPaint(): void {
+    endStroke();
     drips.clear();
+    // Clear is a step too: undo brings the paint back.
+    const had = surface.chunks.size > 0;
+    if (had) {
+        const s = new Step();
+        s.chunks = new Map(surface.chunks);
+        history.push(s);
+    }
     surface.clear((c) => dropTile(c.index));
     writeStore(artStore, artKey, null);
     boardDirty = false;
-    say('Paint cleared.');
+    syncUndo();
+    say(
+        had
+            ? usedTouch
+                ? 'Paint cleared. Undo brings it back.'
+                : 'Paint cleared. Ctrl+Z brings it back.'
+            : 'Paint cleared.',
+    );
 }
 q('[data-paint-clear]')?.addEventListener('click', clearPaint);
 /** A message where the visitor will see it: the canvas's status line, or the page's toast. */
@@ -850,7 +933,8 @@ function saveArt(): void {
         return;
     }
     const { palette, data } = surface.serialize(performance.now() / 1000);
-    writeStore(artStore, artKey, record(palette, data, false));
+    // Undone back to nothing: nothing to keep.
+    writeStore(artStore, artKey, data.length ? record(palette, data, false) : null);
 }
 
 /** Keep the board, gzipped (a board of paint is big; localStorage isn't). */
@@ -862,6 +946,7 @@ async function saveBoard(): Promise<void> {
     const status = board.onStatus;
     if (!board.keep || !surface.chunks.size) return void writeStore('local', key, null);
     const { palette, data } = surface.serialize(performance.now() / 1000);
+    if (!data.length) return void writeStore('local', key, null);
     const z = canZip();
     const json = record(palette, z ? await gzip(data) : data, z);
     if (!writeStore('local', key, json))
@@ -911,6 +996,8 @@ new MutationObserver((records) => {
         if (on) setOn(false);
         drips.clear();
         surface.clear((c) => dropTile(c.index));
+        history.clear();
+        syncUndo();
         ring.hidden = true;
     }
 }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-reduce-motion'] });
@@ -937,14 +1024,17 @@ let pageState: {
     layerX: number;
     layerY: number;
     artKey: string;
+    history: History;
 } | null = null;
 
 function enterBoard(o: BoardOpts): void {
     exitBoard();
     endStroke();
     saveArt();
-    pageState = { layer, surface, drips, tiles, cell, layerX, layerY, artKey };
+    pageState = { layer, surface, drips, tiles, cell, layerX, layerY, artKey, history };
     tiles = new Map();
+    // Each board (spot) has its own steps, for as long as it's open.
+    history = new History();
     layer = document.createElement('div');
     layer.className = 'paint-layer';
     layer.setAttribute('aria-hidden', 'true');
@@ -975,6 +1065,7 @@ function enterBoard(o: BoardOpts): void {
     // The ring has to be inside the modal dialog to show above it (the top layer).
     o.el.closest('dialog')?.append(ring);
     syncMenu();
+    syncUndo();
     void loadArt();
 }
 
@@ -986,7 +1077,7 @@ function exitBoard(): void {
     board.ro.disconnect();
     layer?.remove();
     board.capture.remove();
-    ({ layer, surface, drips, tiles, cell, layerX, layerY, artKey } = pageState);
+    ({ layer, surface, drips, tiles, cell, layerX, layerY, artKey, history } = pageState);
     artStore = 'session';
     board = null;
     pageState = null;
@@ -994,6 +1085,7 @@ function exitBoard(): void {
     document.body.appendChild(ring);
     measure();
     syncMenu();
+    syncUndo();
     showRing();
     wake();
 }
@@ -1042,4 +1134,5 @@ window.slPaint = {
     },
     drawPaint,
     clear: clearPaint,
+    undo: () => undo(),
 };

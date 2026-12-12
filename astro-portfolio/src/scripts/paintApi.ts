@@ -28,6 +28,8 @@ export interface PaintApi {
     drawPaint(ctx: CanvasRenderingContext2D, scale: number): void;
     /** Wipe the paint of whatever is being painted, and its kept copy. */
     clear(): void;
+    /** Undo the last step of whatever is being painted (R98). */
+    undo(): void;
 }
 
 export interface CanvasApi {

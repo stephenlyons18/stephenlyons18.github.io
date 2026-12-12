@@ -169,6 +169,31 @@ test.describe('mouse', () => {
         expect(art.equals(blank)).toBe(false);
     });
 
+    test('Undo (R98): the bar button and Ctrl+Z take back one stroke at a time', async ({
+        page,
+    }) => {
+        await openCanvas(page);
+        const undo = page.locator('.canvas__bar [data-paint-undo]');
+        await expect(undo).toBeDisabled();
+        const box = (await page.locator('.canvas__board').boundingBox())!;
+        await drag(page, [box.x + 60, box.y + 60], [box.x + 260, box.y + 80]);
+        await page.waitForTimeout(1800);
+        const a = await boardPainted(page);
+        await drag(page, [box.x + 60, box.y + 160], [box.x + 260, box.y + 180]);
+        await page.waitForTimeout(1800);
+        expect(await boardPainted(page)).toBeGreaterThan(a);
+        await expect(undo).toBeEnabled();
+        await undo.click();
+        await expect.poll(() => boardPainted(page)).toBe(a);
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect.poll(() => boardPainted(page)).toBe(0);
+        await expect(undo).toBeDisabled();
+        // The undo is kept too: the board's copy goes with the paint.
+        await expect.poll(() => kept(page, 'brick')).toBe(0);
+        await page.keyboard.press('ControlOrMeta+Shift+z');
+        await expect.poll(() => boardPainted(page)).toBe(a);
+    });
+
     test('Clear wipes the board and its kept copy; the dialog passes axe', async ({ page }) => {
         await openCanvas(page);
         const box = (await page.locator('.canvas__board').boundingBox())!;
@@ -218,6 +243,9 @@ test.describe('touch', () => {
         await expect.poll(() => boardPainted(page)).toBeGreaterThan(100);
         expect(await page.evaluate(() => scrollY)).toBe(0);
 
+        // A tap straight after a touch gesture can be taken as the gesture's end, not a click (as on
+        // a real phone): let it settle first.
+        await page.waitForTimeout(800);
         await page.locator('[data-canvas-close]').tap();
         await expect(page.locator('dialog.canvas')).toBeHidden();
     });

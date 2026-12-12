@@ -11,11 +11,32 @@ import { CAPS, DRIPS, FLOWS, PAINT_DEFAULTS, PAINT_TOKENS, SIZE, widthLabel } fr
 import { ICON_H, ICON_W, capIconCells, cellsToSvg } from '../lib/paint/spray';
 
 // Each cap's icon is a short stroke sprayed with that cap, drawn here at build time.
+// A pixel ↶: the head points left, the tail hooks back under.
+const UNDO_ICON = 'M0 3h1v2H0zM1 2h1v4H1zM2 1h1v6H2zM3 3h5v2H3zM7 4h2v4H7zM3 7h5v2H3z';
 const icon = (id: (typeof CAPS)[number]['id']) => cellsToSvg(capIconCells(id), ICON_W, '', ICON_H);
 ---
 
 <div class="paint-kit" data-paint-kit>
     <p class="paint-toast" role="status" aria-live="polite" data-paint-toast></p>
+    {/* Undo (R98): paint.ts shows it while there's a step to undo. */}
+    <button
+        type="button"
+        class="paint-fab paint-fab--undo"
+        aria-label="Undo paint"
+        title="Undo paint (Ctrl+Z)"
+        data-paint-undo="hide"
+        hidden
+    >
+        <svg
+            viewBox="0 0 9 9"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            shape-rendering="crispEdges"
+        >
+            <path fill="currentColor" d={UNDO_ICON}></path>
+        </svg>
+    </button>
     <button
         type="button"
         class="paint-fab paint-fab--menu"
