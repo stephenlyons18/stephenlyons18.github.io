@@ -112,6 +112,91 @@ const paintCentre = (page: Page) =>
 
 const zoomLabel = (page: Page) => page.locator('[data-canvas-zoom-label]');
 
+/** The paint layer's pixels, as one checksum (exact before/after comparisons). */
+const paintHash = (page: Page) =>
+    page.evaluate(() => {
+        let h = 0;
+        for (const cv of document.querySelectorAll<HTMLCanvasElement>(
+            '.canvas .paint-layer canvas',
+        )) {
+            const d = new Uint32Array(
+                cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height).data.buffer,
+            );
+            for (let i = 0; i < d.length; i++) h = (Math.imul(h, 31) + d[i]! + i) >>> 0;
+        }
+        return h;
+    });
+
+/** Wait until the paint stops changing (its runs have settled). */
+async function settled(page: Page) {
+    let last = -1;
+    await expect
+        .poll(
+            async () => {
+                const h = await paintHash(page);
+                const same = h === last;
+                last = h;
+                return same;
+            },
+            { intervals: [400] },
+        )
+        .toBe(true);
+    return last;
+}
+
+/** Paint pixels of a colour (#rrggbb) inside a client rect of the board. */
+const pixelsOf = (page: Page, hex: string, r: { x: number; y: number; w: number; h: number }) =>
+    page.evaluate(
+        ([hex, r]) => {
+            const n = parseInt(hex.slice(1), 16);
+            let count = 0;
+            for (const cv of document.querySelectorAll<HTMLCanvasElement>(
+                '.canvas .paint-layer canvas',
+            )) {
+                const b = cv.getBoundingClientRect();
+                const kx = cv.width / b.width;
+                const ky = cv.height / b.height;
+                const x0 = Math.max(0, Math.floor((r.x - b.left) * kx));
+                const y0 = Math.max(0, Math.floor((r.y - b.top) * ky));
+                const x1 = Math.min(cv.width, Math.ceil((r.x + r.w - b.left) * kx));
+                const y1 = Math.min(cv.height, Math.ceil((r.y + r.h - b.top) * ky));
+                if (x1 <= x0 || y1 <= y0) continue;
+                const d = cv.getContext('2d')!.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+                for (let i = 0; i < d.length; i += 4)
+                    if (d[i + 3] && ((d[i]! << 16) | (d[i + 1]! << 8) | d[i + 2]!) === n) count++;
+            }
+            return count;
+        },
+        [hex, r] as const,
+    );
+
+/** Pick swatch `i` in the paint menu (opened from the bar) and close it; returns its colour. */
+async function pickSwatch(page: Page, i: number) {
+    await page.locator('.canvas__bar [popovertarget="paint-menu"]').click();
+    const sw = page.locator('#paint-menu input[name="paint-color"]').nth(i);
+    await sw.check();
+    await page.keyboard.press('Escape');
+    return page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue('--paint-color').trim(),
+    );
+}
+
+/** Scrub back and forth over a box, a frame per move: a thick, solid coat that runs. */
+async function scrub(page: Page, x: number, y: number, w: number, h: number) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let row = 0; row <= h; row += 12)
+        for (const [a, b] of [
+            [x, x + w],
+            [x + w, x],
+        ] as const)
+            for (let k = 0; k <= 12; k++) {
+                await page.mouse.move(a + ((b - a) * k) / 12, y + row);
+                await page.evaluate(() => new Promise((r) => setTimeout(r, 40)));
+            }
+    await page.mouse.up();
+}
+
 test.describe('mouse', () => {
     test.skip(({ isMobile }) => isMobile, 'mouse devices');
 
@@ -269,6 +354,38 @@ test.describe('mouse', () => {
         await expect.poll(() => kept(page, 'brick')).toBe(0);
         await page.keyboard.press('ControlOrMeta+Shift+z');
         await expect.poll(() => boardPainted(page)).toBe(a);
+    });
+
+    test('R102: a new colour covers the old one and its runs; undo puts back exactly what was there', async ({
+        page,
+    }) => {
+        test.setTimeout(90_000);
+        await openCanvas(page);
+        const box = (await page.locator('.canvas__board').boundingBox())!;
+        const first = await pickSwatch(page, 0);
+        // The first colour, held until it runs.
+        await scrub(page, box.x + 80, box.y + 60, 160, 60);
+        const before = await settled(page);
+        expect(await pixelsOf(page, first, { x: box.x, y: box.y, w: 400, h: 400 })).toBeGreaterThan(
+            500,
+        );
+        // A second colour over it, wider and taller, held as long: over its runs too.
+        const second = await pickSwatch(page, 2);
+        expect(second).not.toBe(first);
+        await scrub(page, box.x + 50, box.y + 40, 220, 170);
+        await settled(page);
+        // Where the second coat went on thick, the first is gone, runs included. (The mortar
+        // takes less paint, so there a thin new coat still shows the old through its gaps: R75.)
+        const core = { x: box.x + 70, y: box.y + 60, w: 180, h: 130 };
+        const b = await pixelsOf(page, second, core);
+        expect(b).toBeGreaterThan(1000);
+        expect(await pixelsOf(page, first, core)).toBeLessThan(b * 0.02);
+        // Undo: exactly the first coat and its runs again, not a pixel of the second left.
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect.poll(() => paintHash(page)).toBe(before);
+        expect(
+            await pixelsOf(page, second, { x: box.x, y: box.y, w: box.width, h: box.height }),
+        ).toBe(0);
     });
 
     test('Clear wipes the board and its kept copy; the page passes axe', async ({ page }) => {

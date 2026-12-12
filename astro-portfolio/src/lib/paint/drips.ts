@@ -75,7 +75,7 @@ export interface Drip {
     seed: number;
     /** Bead dots it has put down: [x, y, bits] triples, so a moving head can take them back. */
     bead: number[];
-    /** The undo step (R98) that started it: what it paints goes into that step. */
+    /** The undo step (R98) it paints into: the one that started it, or a newer one that adopted it. */
     step: Step | null;
 }
 
@@ -148,31 +148,32 @@ export class Drips {
     constructor(readonly surface: Surface) {}
 
     /**
-     * `excess` coats ran off cell (x, y): feed the nearest run draining this column or one within
-     * GATHER of it, or start one here.
+     * `excess` coats ran off cell (x, y): feed the nearest run of its colour draining this column or
+     * one within GATHER of it, or start one here. Never a run of another colour (R102): that run
+     * would carry its own colour down over the new coat.
      */
     overflow(x: number, y: number, excess: number, color: number): void {
         let best: Drip | undefined;
         for (const d of this.list) {
+            if (d.color !== color) continue;
             const dx = Math.abs(d.x - x);
             if (dx > GATHER || y < d.top - 3 || y > d.row + 1) continue;
             if (!best || dx < Math.abs(best.x - x)) best = d;
             if (dx === 0) break;
         }
         if (!best && this.list.length >= MAX_DRIPS) {
-            // Too many runs: the nearest one in the area takes it.
-            for (const d of this.list)
-                if (
-                    !best ||
-                    Math.abs(d.x - x) + Math.abs(d.row - y) <
-                        Math.abs(best.x - x) + Math.abs(best.row - y)
-                )
-                    best = d;
+            // Too many runs: the nearest one of its colour takes it; with none, the paint pools.
+            for (const d of this.list) {
+                if (d.color !== color) continue;
+                const far = Math.abs(d.x - x) + Math.abs(d.row - y);
+                if (!best || far < Math.abs(best.x - x) + Math.abs(best.row - y)) best = d;
+            }
         }
         if (best) {
             best.vol = Math.min(MAX_VOL, best.vol + excess);
             return;
         }
+        if (this.list.length >= MAX_DRIPS) return;
         this.list.push({
             x,
             top: y,
@@ -195,8 +196,10 @@ export class Drips {
         dt = Math.min(dt, 0.05); // a long frame (tab switch) mustn't teleport heads
         for (let k = this.list.length - 1; k >= 0; k--) {
             const d = this.list[k]!;
-            // A run's paint belongs to the stroke that started it, even after a new one begins.
-            s.step = d.step;
+            // A run's paint goes into the stroke being sprayed now, if any, or else into the newest
+            // step (R102): every cell's journal entries stay in time order, so undo, one step at a
+            // time, can never put back paint a later step laid.
+            s.step = recording ?? d.step;
             // Over wet paint the head slides; over dry wall it catches on the roughness, and on a
             // textured surface (R94) on its recesses too: a run slows crossing a mortar joint or a
             // gate's groove. Smooth steel lets it slide; a sloped wall has less gravity along it.
@@ -260,7 +263,12 @@ export class Drips {
         d.bead = want;
     }
 
-    /** Stop the runs a step started (it's being undone: its journal puts their paint back). */
+    /** A new step was kept: the runs still going are part of it from now on (undoing it stops them). */
+    adopt(step: Step): void {
+        for (const d of this.list) d.step = step;
+    }
+
+    /** Stop the runs of a step (it's being undone: its journal puts their paint back). */
     drop(step: Step): void {
         for (let k = this.list.length - 1; k >= 0; k--)
             if (this.list[k]!.step === step) this.list.splice(k, 1);

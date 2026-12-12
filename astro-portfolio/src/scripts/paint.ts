@@ -552,6 +552,8 @@ function endStroke(): void {
     ring.classList.remove('is-spraying');
     if (surface.step) {
         history.end(surface.step);
+        // Kept (it changed something): runs still going are part of it from now on (R102).
+        if (history.done.at(-1) === surface.step) drips.adopt(surface.step);
         surface.step = null;
         syncUndo();
     }
