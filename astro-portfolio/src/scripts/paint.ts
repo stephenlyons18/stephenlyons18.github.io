@@ -374,6 +374,7 @@ function sprayAt(cx: number, cy: number, dt: number, now: number, color: number)
                 flow * kw,
                 color,
                 now,
+                cap.build,
             );
             if (wet > th) {
                 surface.setWet(x, y, th);
@@ -1022,7 +1023,7 @@ function drawPreview(): void {
                 const cx = Math.floor(x) + dx;
                 const cy = Math.floor(waveY(x)) + dy;
                 const a = w * amount;
-                const wet = s.deposit(cx, cy, cap.pen ? w : a * kc, a * kw, col, 0);
+                const wet = s.deposit(cx, cy, cap.pen ? w : a * kc, a * kw, col, 0, cap.build);
                 if (wet > th) {
                     s.setWet(cx, cy, th);
                     d.overflow(cx, cy, wet - th, col);

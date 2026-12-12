@@ -66,12 +66,13 @@ export const CAPS: CapInfo[] = [
 ];
 /**
  * Drips: how much wet paint a cell holds before it sags into a run (in coats; one coat is a solid
- * █ cell). Lower means runnier.
+ * █ cell). Lower means runnier. Some leaves room to hold the can until the colour is full (R105)
+ * before it runs; Lots runs almost at once.
  */
 export type DripsId = 'off' | 'some' | 'lots';
 export const DRIPS: { id: DripsId; label: string; threshold: number }[] = [
     { id: 'off', label: 'Off', threshold: Infinity },
-    { id: 'some', label: 'Some', threshold: 2.4 },
+    { id: 'some', label: 'Some', threshold: 3 },
     { id: 'lots', label: 'Lots', threshold: 1.3 },
 ];
 

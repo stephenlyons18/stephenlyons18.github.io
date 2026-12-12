@@ -4,18 +4,19 @@
  *
  * Each cell keeps its build, 0–1, grown from the paint mass sprayed onto it (the wet load, so a
  * fine speckle builds slowly and a hold quickly; a porous wall drinks paint and builds slower
- * still). It shows as one of three shades, so it stays pixel art: a light coat, a second coat,
+ * still), at the cap's own rate: a tight jet lands rich, a wide mist light, a pen opaque at once. It shows as one of three shades, so it stays pixel art: a light coat, a second coat,
  * and full build, which is the colour picked. A thin coat has less chroma and is a little darker,
  * as a film of paint over a dark wall looks with the wall showing through. Drip runs are thick
  * paint, so they're at full build. Pure: no DOM.
  */
 
 /**
- * Build per wet coat sprayed onto a cell. The default cap held still reaches full build in about
- * half a second on a smooth wall (as it starts to run) and a second on brick; one pass at an
- * ordinary speed stays a light coat.
+ * Build per wet coat sprayed onto a cell, × the cap's own rate (`Cap.build`, R105). The default cap
+ * held still reaches full build in about a quarter of a second on a smooth wall and under half a
+ * second on brick, well before it runs on Some; one pass at an ordinary speed stays a light coat,
+ * a slow one makes a second coat.
  */
-export const BUILD_GAIN = 0.45;
+export const BUILD_GAIN = 0.85;
 /** Shades of build: light coat, second coat, full. */
 export const TIERS = 3;
 export const FULL_TIER = TIERS - 1;
