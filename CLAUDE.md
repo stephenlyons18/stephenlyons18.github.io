@@ -144,7 +144,7 @@ pnpm preview        # serve dist/
   `resilience` (storage blocked: no errors, nav, menus, terminal and paint still work),
   `canvas` (open from the menu, paint, kept per spot across reloads, a new colour covering the old and undo leaving
   nothing behind, build-up shades, spot/wear/variant, theme and reduced motion
-  from the header menus, PNG export, Clear, axe, Back returns to the page, zoom/pan by keys, scroll, Space,
+  from the header menus, PNG export, Clear, axe, Back returns to the page, zoom/pan by keys, the wheel, Space,
   middle button, bar, map and pinch with paint landing under the pointer, touch),
   `budget` (bytes per page by kind vs `e2e/budget.json`, plus LCP/CLS/blocking time on a throttled phone) and
   `perf` (scroll frame timing, composited layers at rest).
@@ -183,7 +183,7 @@ pnpm preview        # serve dist/
     localStorage (`sl-canvas-art:<spot>`, gzipped by `src/lib/paint/pack.ts`). Canvas styles live in
     `src/styles/canvas.css`, not `global.css`, so pages don't carry them. Wall pieces skip the canvas page
     (no pool fetched), and `ART_PAGES` in `e2e/pages.ts` leaves it out of the title-art and wall checks.
-    Zoom and pan (R100) are one transform on `.canvas__view` (maths in `src/lib/canvas/view.ts`), which holds
+    Zoom and pan (R100; the plain wheel zooms since R104) are one transform on `.canvas__view` (maths in `src/lib/canvas/view.ts`), which holds
     the spot and the paint: paint.ts maps the pointer back through `BoardOpts.view()` and measures the
     layout box (`offsetWidth`), so cells never change with the zoom. Spots are drawn by `src/lib/canvas/` (below).
   - It loads `fx.js` (Motion's `motion/mini` + `spring`: card tilt, draggable art, touch focus) on idle,

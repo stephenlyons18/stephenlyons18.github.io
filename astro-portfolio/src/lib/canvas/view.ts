@@ -68,6 +68,20 @@ export function stepZoom(z: number, dir: 1 | -1): number {
     return [...ZOOM_STEPS].reverse().find((s) => s < z - eps) ?? ZOOM_MIN;
 }
 
+/** A wheel notch (100 px of scroll) zooms by this much; a trackpad's small steps, smoothly less. */
+export const WHEEL_NOTCH = 1.2;
+/** Most scroll one wheel event counts (a fast flick or a page-sized step is still a few notches). */
+const WHEEL_MAX = 300;
+
+/**
+ * The scroll wheel (R104): `dy` px of scroll → a zoom, toward the pointer. Up (negative) zooms in,
+ * exponential, so a notch up and a notch down cancel out and every notch feels the same at any zoom.
+ */
+export function wheelZoom(z: number, dy: number): number {
+    const d = clamp(dy, -WHEEL_MAX, WHEEL_MAX);
+    return clamp(z * WHEEL_NOTCH ** (-d / 100), ZOOM_MIN, ZOOM_MAX);
+}
+
 /** The slider runs 0–100 on a log scale, so each doubling is the same distance. */
 export const sliderToZoom = (t: number) =>
     ZOOM_MIN * (ZOOM_MAX / ZOOM_MIN) ** (clamp(t, 0, 100) / 100);

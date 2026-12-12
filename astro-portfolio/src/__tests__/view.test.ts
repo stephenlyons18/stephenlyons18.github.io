@@ -11,6 +11,8 @@ import {
     stepZoom,
     toCanvas,
     visible,
+    wheelZoom,
+    WHEEL_NOTCH,
     zoomAt,
     zoomLabel,
     zoomToSlider,
@@ -96,5 +98,17 @@ describe('canvas view: zoom and pan (R100)', () => {
         expect(moved.x - v.x).toBeCloseTo(-40, 9);
         // A pinch can't go past the ends.
         expect(pinch(FIT, from, { ...from, d: 10 }, W, H)).toEqual(FIT);
+    });
+
+    test('the wheel (R104): a notch up zooms in, one down undoes it, a flick is a few notches', () => {
+        expect(wheelZoom(1, -100)).toBeCloseTo(WHEEL_NOTCH, 6);
+        expect(wheelZoom(wheelZoom(2, -100), 100)).toBeCloseTo(2, 6);
+        // Small trackpad steps add up to the same as one notch.
+        let z = 2;
+        for (let i = 0; i < 25; i++) z = wheelZoom(z, -4);
+        expect(z).toBeCloseTo(2 * WHEEL_NOTCH, 6);
+        expect(wheelZoom(1, 100)).toBe(1);
+        expect(wheelZoom(8, -100)).toBe(ZOOM_MAX);
+        expect(wheelZoom(2, -100000)).toBeCloseTo(2 * WHEEL_NOTCH ** 3, 6);
     });
 });
