@@ -144,8 +144,9 @@ function measure(): void {
     // A board (canvas mode) is fixed on screen: its cells are counted from its client box.
     layerX = r.left + (board ? 0 : window.scrollX);
     layerY = r.top + (board ? 0 : window.scrollY);
-    const cols = Math.floor(r.width / next);
-    const rows = Math.floor(r.height / next);
+    // A board's layout size, not its zoomed one (R100): offsetWidth ignores the view's transform.
+    const cols = Math.floor((board ? layer.offsetWidth : r.width) / next);
+    const rows = Math.floor((board ? layer.offsetHeight : r.height) / next);
     if (cols === surface.cols && rows === surface.rows && next === cell) return;
     const now = performance.now() / 1000;
     const had = surface.chunks.size ? surface.serialize(now) : null;
@@ -287,14 +288,24 @@ interface Stroke {
     pressure: number;
     /** Has a frame sprayed it yet? */
     sprayed: boolean;
+    /** When it started (ms). */
+    t0: number;
 }
+/** A second finger this soon after the first means two fingers (a pinch), not paint. */
+const DAB_MS = 250;
 let stroke: Stroke | null = null;
 
-/** Client point → cell coordinates (fractional). */
-const toCell = (cx: number, cy: number): [number, number] => [
-    (cx + (board ? 0 : window.scrollX) - layerX) / cell,
-    (cy + (board ? 0 : window.scrollY) - layerY) / cell,
-];
+/** Client point → cell coordinates (fractional); on a zoomed board, back through its view (R100). */
+function toCell(cx: number, cy: number): [number, number] {
+    const v = board?.view?.();
+    if (v) return [(cx - v.x) / v.z / cell, (cy - v.y) / v.z / cell];
+    return [
+        (cx + (board ? 0 : window.scrollX) - layerX) / cell,
+        (cy + (board ? 0 : window.scrollY) - layerY) / cell,
+    ];
+}
+/** On screen, a cell is this many times its size (a zoomed board, R100). */
+const zoom = () => board?.view?.().z ?? 1;
 
 /** The spray radius in cells for the current cap and width. */
 const radius = () => capRadius(settings.cap, settings.size);
@@ -474,6 +485,7 @@ function onDown(e: PointerEvent): void {
             pts: [],
             pressure: penFlow(e),
             sprayed: false,
+            t0: performance.now(),
         };
         ring.classList.add('is-spraying');
         // Everything this stroke changes, and the runs it starts, is one undo step.
@@ -483,8 +495,16 @@ function onDown(e: PointerEvent): void {
         if (e.pointerType !== 'touch') showTip();
         wake();
     } else {
-        // A second finger: this is a scroll, not paint (a board doesn't scroll: it just stops).
+        // A second finger: this is a scroll, not paint (on a board, a pinch or a pan: R100). Its
+        // first finger landed a moment ago, so its dab wasn't meant: take it back.
+        const dab = !!board && !!stroke && performance.now() - stroke.t0 < DAB_MS && surface.step;
         endStroke();
+        // Only if the dab left paint (an empty step is dropped, and the one below isn't the dab's).
+        if (dab && history.done.at(-1) === dab) {
+            undo();
+            history.undone.pop(); // nor can redo bring it back
+            syncUndo();
+        }
         if (!board) pan = mid();
     }
     e.preventDefault();
@@ -592,10 +612,12 @@ function drawRing(): void {
     // Never smaller than a few dots, so a needle still has a ring to aim with.
     const r = Math.max(0.75, radius());
     const angle = nibAngle();
-    const key = `${settings.cap}|${r}|${colorHex}|${cell}|${cap.chisel ? angle : ''}`;
+    const z = zoom();
+    const key = `${settings.cap}|${r}|${colorHex}|${cell}|${z}|${cap.chisel ? angle : ''}`;
     if (key === ringKey) return;
     ringKey = key;
-    const dot = cell / 2;
+    // A dot on screen: bigger on a zoomed board, so the ring is the spray's real reach.
+    const dot = (cell * z) / 2;
     const n = Math.ceil(r * 2) + 1;
     // Dot (x, y) is inside the spray's shape: the block's square, or the cap's ring (d = 1).
     const inside = cap.square
@@ -1229,6 +1251,7 @@ window.slPaint = {
     drawPaint,
     clear: clearPaint,
     undo: () => undo(),
+    viewChanged: drawRing,
 };
 // The canvas page (R99) attaches its board as soon as the engine is here.
 document.dispatchEvent(new Event('sl-paint-ready'));

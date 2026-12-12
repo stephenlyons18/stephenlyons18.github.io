@@ -129,6 +129,30 @@
     left: 0;
     image-rendering: pixelated;
 }
+/* Zoom and pan (R100): one transform, from the top left; the spot and the paint move as one. */
+.canvas__view {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+}
+.canvas__view.is-easing {
+    transition: transform 0.2s cubic-bezier(0.25, 0.8, 0.35, 1);
+}
+html[data-reduce-motion] .canvas__view {
+    transition: none;
+}
+/* Space held: the board moves instead of painting. Without paint, a zoomed board drags too. */
+html.canvas-grab .canvas__board :is(*, .paint-capture),
+.canvas.is-zoomed .canvas__board:not(:has(.paint-capture)) {
+    cursor: grab;
+}
+.canvas.is-grabbing .canvas__board :is(*, .paint-capture) {
+    cursor: grabbing;
+}
+html:is(.canvas-grab) .spray-ring,
+html:has(.canvas.is-grabbing) .spray-ring {
+    visibility: hidden;
+}
 .canvas__board .paint-layer {
     z-index: 1;
 }
@@ -142,7 +166,8 @@
     left: max(12px, env(safe-area-inset-left, 0px));
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     z-index: 3;
-    max-width: calc(100% - 24px);
+    /* Beside the zoom bar; above it where there isn't room. */
+    max-width: calc(100% - 380px);
     margin: 0;
     padding: 0.5rem 0.75rem;
     font-size: 0.8rem;
@@ -231,5 +256,98 @@ html[data-reduce-motion] :is(.canvas__undo, .canvas__paint) {
 @media (prefers-reduced-motion: reduce) {
     .canvas__status {
         transition: none;
+    }
+}
+
+/* The zoom bar and the map (R100), bottom right over the board. */
+.canvas__zoom {
+    position: absolute;
+    right: max(12px, env(safe-area-inset-right, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    pointer-events: none;
+}
+.canvas__zoom > * {
+    pointer-events: auto;
+}
+.canvas__zoombar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg-card);
+    border: 2px solid var(--ui-2);
+    box-shadow: 3px 3px 0 var(--title-x2);
+}
+.canvas__zoombar button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.6rem;
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    color: var(--text-primary);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-bright);
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+.canvas__zoombar button:hover,
+.canvas__zoombar button:focus-visible {
+    color: var(--ui);
+    border-color: var(--ui);
+}
+.canvas__zoombar [data-canvas-zoom] {
+    font-family: var(--font-body);
+    font-size: 1.2rem;
+    line-height: 1;
+}
+.canvas__zoombar [data-canvas-fit] {
+    min-width: 4.6rem;
+}
+.canvas__zoombar input {
+    width: 120px;
+    height: 44px;
+    margin: 0 4px;
+    accent-color: var(--ui);
+    cursor: pointer;
+}
+.canvas__map {
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-primary);
+    border: 2px solid var(--ui-2);
+    box-shadow: 3px 3px 0 var(--title-x2);
+    cursor: pointer;
+    touch-action: none;
+}
+.canvas__map[hidden] {
+    display: none;
+}
+.canvas__map canvas {
+    display: block;
+}
+/* The part on screen: a bright frame with a dark edge, readable on any spot. */
+.canvas__frame {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    border: 2px solid var(--title-hi);
+    outline: 1px solid var(--bg-primary);
+    pointer-events: none;
+}
+@media (max-width: 720px) {
+    .canvas__zoombar input {
+        width: 72px;
+    }
+    /* No room beside the zoom bar: the top of the board, clear of the bar and the map. */
+    .canvas__status {
+        top: calc(var(--canvas-bar-bottom, 130px) - var(--header-h) + 12px);
+        bottom: auto;
+        max-width: calc(100% - 24px);
     }
 }
