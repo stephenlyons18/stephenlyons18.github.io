@@ -58,7 +58,9 @@ The sliders button beside it opens the menu: colour (the theme's palette, a colo
 (each cap's real line width, like distance from the wall), drips (off / some / lots), flow (thick / normal /
 thin paint), keep paint, and clear. Drips taper as they run and pick up wet paint on the way. Paint builds up:
 one pass is a light coat, and holding on (or going over it again) deepens it through a second coat to the colour
-picked, which is also where it starts to run.
+picked, in about a quarter of a second with the default cap and well before it runs on **Some**. Each cap builds at
+its own rate: a needle, chisel or splatter lands rich almost at once, a fat cap's wider mist takes longer, and the
+block pen is opaque straight away.
 **Shift + scroll** or **[ ]** change the width; the chisel's nib turns with the menu's dial, **Alt + scroll** or
 **Shift + [ ]** (or a pen's barrel rotation). A pen's pressure sets the flow. On touch, one finger
 sprays and two fingers scroll; with paint off, nothing you do paints.

@@ -55,6 +55,11 @@ export interface Cap {
     chisel?: number;
     /** A pen: each pass lays coverage directly instead of building up over time. */
     pen?: boolean;
+    /**
+     * How fast its paint builds up to the full colour (R105), × BUILD_GAIN: a tight jet lands dense
+     * and rich, a wide mist light, big droplets rich, and a pen is opaque at once.
+     */
+    build: number;
     /** Paint per cell at distance d (0 centre, 1 the ring) for one pass; `rnd` is 0..1. */
     profile(d: number, rnd: () => number): number;
 }
@@ -69,28 +74,37 @@ const hard = (d: number, solid: number, edge: number) =>
  */
 export const CAP_PROFILES: Record<CapId, Cap> = {
     // A needle: one hard line of cells, heavy.
-    needle: { flow: 9, reach: 1, profile: (d, rnd) => hard(d, 0.6, 1) * (0.8 + 0.4 * rnd()) },
+    needle: {
+        flow: 9,
+        reach: 1,
+        build: 1,
+        profile: (d, rnd) => hard(d, 0.6, 1) * (0.8 + 0.4 * rnd()),
+    },
     // Skinny: a crisp line, a little dithered edge.
     skinny: {
         flow: 7,
+        build: 1,
         reach: 1.1,
         profile: (d, rnd) => (d < 1.1 ? Math.exp(-d * d * 2.5) * (0.7 + 0.6 * rnd()) : 0),
     },
     // Soft: a round cone of droplets, dense core, a speckled falloff past the ring.
     soft: {
         flow: 5,
+        build: 1,
         reach: 1.35,
         profile: (d, rnd) => Math.exp(-d * d * 2.2) * (0.35 + 1.3 * rnd()),
     },
     // Fat: even coverage across the ring, then a short clean edge.
     fat: {
         flow: 5,
+        build: 0.6,
         reach: 1.15,
         profile: (d, rnd) => hard(d, 0.85, 1.15) * (0.75 + 0.5 * rnd()),
     },
     // Jumbo: a wide flat core at high output, then a long misty overspray.
     jumbo: {
         flow: 16,
+        build: 0.7,
         reach: 1.5,
         profile: (d, rnd) =>
             (d < 0.75 ? 1 : Math.exp(-(((d - 0.75) / 0.3) ** 2))) * (0.6 + 0.8 * rnd()) +
@@ -99,6 +113,7 @@ export const CAP_PROFILES: Record<CapId, Cap> = {
     // Chisel: a flat slot with a hard edge.
     chisel: {
         flow: 6,
+        build: 1.2,
         reach: 1.05,
         chisel: 0.22,
         profile: (d, rnd) => hard(d, 0.8, 1.05) * (0.75 + 0.5 * rnd()),
@@ -106,11 +121,12 @@ export const CAP_PROFILES: Record<CapId, Cap> = {
     // Splatter: sparse heavy flecks: few cells, lots of paint each (they're what runs first).
     splatter: {
         flow: 5,
+        build: 2,
         reach: 1.5,
         profile: (d, rnd) => (rnd() < 0.07 * (1.1 - d * 0.6) ? 6 + 6 * rnd() : 0),
     },
     // A pixel pen: every cell of the square goes solid at once.
-    block: { flow: 6, reach: 1, square: true, pen: true, profile: () => 1 },
+    block: { flow: 6, reach: 1, square: true, pen: true, build: 20, profile: () => 1 },
 };
 
 /** The radius flow is tuned at (the default soft cap, ~3 cells). */

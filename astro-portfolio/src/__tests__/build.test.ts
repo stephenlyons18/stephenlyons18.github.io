@@ -9,8 +9,19 @@ import {
     tierOf,
 } from '../lib/paint/build';
 import { CHUNK_ROWS, Surface } from '../lib/paint/surface';
+import { CAPS, DRIPS, SIZE, capRadius, farOf, type CapId } from '../data/paint';
+import { rng } from '../lib/ansi/grid';
+import {
+    CAP_PROFILES,
+    COVER_GAIN,
+    capFlow,
+    chillAfter,
+    normalizeHex,
+    pressure,
+    sputter,
+    stamp,
+} from '../lib/paint/spray';
 import { History } from '../lib/paint/undo';
-import { normalizeHex } from '../lib/paint/spray';
 
 /** sRGB hex → OKLab lightness and chroma (the same maths, written out again as a check). */
 function lc(hex: string): { l: number; c: number } {
@@ -110,13 +121,15 @@ describe('build-up (R103): a longer hold makes a deeper colour', () => {
             speed: 1,
         };
         const smooth = kept();
-        for (let k = 0; k < 10; k++) {
+        // (Few enough coats that the smooth wall isn't at full yet.)
+        for (let k = 0; k < 4; k++) {
             s.deposit(3, 3, 0.2, 0.2, red, k / 60);
             smooth.deposit(3, 3, 0.2, 0.2, red, k / 60);
         }
         const b = s.chunk(3)!.build[3 * 12 + 3]!;
         expect(b).toBeGreaterThan(0);
-        expect(b).toBeLessThan(smooth.chunk(3)!.build[3 * 12 + 3]! * 0.6);
+        expect(smooth.chunk(3)!.build[3 * 12 + 3]).toBeLessThan(1);
+        expect(b).toBeLessThan(smooth.chunk(3)!.build[3 * 12 + 3]! * 0.7);
     });
 
     test('a run is thick paint: its stem and bead are at full build', () => {
@@ -172,5 +185,85 @@ describe('build-up (R103): a longer hold makes a deeper colour', () => {
             expect(v[2], k).toBe(v[0] ? FULL_TIER : 0);
             expect(v[4], k).toBe(v[3] ? FULL_TIER : 0);
         }
+    });
+});
+
+/**
+ * Hold a cap still at the default width, as paint.ts sprays (a cooling can included): seconds to
+ * full build at the centre, and to the first cell past the Some threshold (the first run).
+ */
+function holdTimes(id: CapId, brick: boolean): { full: number; run: number } {
+    const cap = CAP_PROFILES[id];
+    const r = capRadius(id, SIZE.default);
+    const s = new Surface(80, 80);
+    s.fading = false;
+    if (brick)
+        s.texture = {
+            cols: 80,
+            rows: 80,
+            tooth: new Uint8Array(6400).fill(235),
+            absorb: 0.35,
+            speed: 1,
+        };
+    const { cover: kc, wet: kw } = capFlow(r, cap);
+    const th = DRIPS.find((d) => d.id === 'some')!.threshold;
+    const rnd = rng(5);
+    const col = s.colorIndex('#ff0000');
+    let chill = 0;
+    let full = Infinity;
+    let run = Infinity;
+    for (let t = 0; t < 4; t += 1 / 60) {
+        chill = chillAfter(chill, 1 / 60, true);
+        const can = cap.pen ? 1 : pressure(chill);
+        const sp = cap.pen ? 0 : sputter(can);
+        stamp(
+            cap,
+            r,
+            rnd,
+            (dx, dy, w) => {
+                if (sp && rnd() < sp) {
+                    if (rnd() > 0.12) return;
+                    w *= 3;
+                }
+                const flow = cap.flow * can * (1 / 60) * w;
+                const cover = cap.pen ? w : flow * kc * COVER_GAIN;
+                const wet = s.deposit(40 + dx, 40 + dy, cover, flow * kw, col, t, cap.build);
+                if (wet > th) {
+                    s.setWet(40 + dx, 40 + dy, th);
+                    run = Math.min(run, t);
+                }
+            },
+            farOf(SIZE.default),
+            45,
+        );
+        const c = s.chunk(40);
+        if (c && full === Infinity && c.build[(40 - c.index * CHUNK_ROWS) * 80 + 40]! >= 1)
+            full = t;
+        if (run < Infinity) break;
+    }
+    return { full, run };
+}
+
+describe('build-up feel (R105)', () => {
+    test('held still, every cap reaches its full colour well before it runs on Some', () => {
+        for (const { id } of CAPS)
+            for (const brick of [false, true]) {
+                const { full, run } = holdTimes(id, brick);
+                expect(full, `${id}${brick ? ' on brick' : ''}`).toBeLessThan(run * 0.7);
+            }
+    });
+
+    test('the default cap: full colour in about a quarter second (under half on brick)', () => {
+        expect(holdTimes('soft', false).full).toBeLessThan(0.3);
+        expect(holdTimes('soft', true).full).toBeLessThan(0.5);
+    });
+
+    test('each cap builds at its own rate: jet and droplets fast, mist slower, the pen at once', () => {
+        const t = (id: CapId) => holdTimes(id, false).full;
+        expect(t('block')).toBe(0);
+        expect(t('needle')).toBeLessThan(t('soft'));
+        expect(t('splatter')).toBeLessThan(t('soft'));
+        expect(t('chisel')).toBeLessThan(t('soft'));
+        expect(t('fat')).toBeGreaterThan(t('soft'));
     });
 });

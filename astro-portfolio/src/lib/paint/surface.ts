@@ -165,10 +165,19 @@ export class Surface {
     }
 
     /**
-     * Spray onto a cell: `cover` coats of visible paint and `wet` coats of wet load. Returns the
-     * cell's wet load after this pass (what Drips compares with its threshold).
+     * Spray onto a cell: `cover` coats of visible paint and `wet` coats of wet load, building the
+     * colour up at `build` × the usual rate (the cap's, R105). Returns the cell's wet load after
+     * this pass (what Drips compares with its threshold).
      */
-    deposit(x: number, y: number, cover: number, wet: number, color: number, now: number): number {
+    deposit(
+        x: number,
+        y: number,
+        cover: number,
+        wet: number,
+        color: number,
+        now: number,
+        build = 1,
+    ): number {
         if (!this.inside(x, y)) return 0;
         const t = this.texture;
         if (t) {
@@ -192,7 +201,7 @@ export class Surface {
         }
         c.cover[i] = Math.min(MAX_COVER, c.cover[i]! + cover);
         // The paint that lands (what a porous wall doesn't drink) builds the colour up (R103).
-        c.build[i] = Math.min(1, c.build[i]! + wet * BUILD_GAIN);
+        c.build[i] = Math.min(1, c.build[i]! + wet * BUILD_GAIN * build);
         // A solid top coat hides the under layer for good.
         if (c.cover[i]! >= 0.875) c.ulevel[i] = 0;
         const w = c.wet[i]! * Math.exp(-age / DRY) + wet;
