@@ -245,13 +245,18 @@ the visitor puts it there.
   brand or product name, here, in the code or in the menu. One centimetre of real line is one cell of radius:
   **Needle** 0.4–1.5 cm (hard 1-cell line), **Skinny** 1–4 cm (crisp outline line), **Soft** 3–10 cm (soft edge),
   **Fat** 2–6 cm (even, clean edge), **Jumbo** 5–24 cm (huge output, misty overspray), **Chisel** 1.5–8 cm (a
-  flat slot on the `/` diagonal: thick or thin with the stroke), **Splatter** (flecks) and
+  flat slot, `/` at 45° until turned: thick or thin with the stroke), **Splatter** (flecks) and
   **Block** (the square pixel pen that lays `█` at once, for pixel letters).
   - **Width** is a 1–10 step through the cap's own range, read out as the line it makes ("4 cm line"). It acts like
     distance from the wall: paint per cell goes as 1/width (a stroke's coat is output ÷ width × speed), so a thin cap
     lays a solid line, and the same cap held wider is lighter and mists a little past its ring. The wet load (what
     drips) grows only as √ of that, so a needle covers at a normal speed but runs only if you linger.
   - Pen pressure scales the flow. The cursor ring follows the cap's real shape (round, square or chisel).
+  - **The chisel's nib turns (R101):** a pixel dial in the menu (drag it, or arrow keys), **Alt + scroll** (15° a
+    notch, pairing with Shift + scroll for width) and **Shift + [ / ]** (15°). A pen that reports barrel rotation
+    (`PointerEvent.twist`) turns it as the pen turns. The angle is kept with the other paint settings, and the
+    cursor ring and the menu's test patch show the nib at its angle. Physics unchanged: a nib across the stroke
+    sweeps a band ~4.5× wider, so it lands lighter unless you slow down, as a real slot does.
   - Menu icons are a short stroke sprayed with each cap at build time, in dither dots, coloured by the paint.
 - **Colour:** the theme's own tokens by default (`--title-hi` first, then the title ramp, accent, cut, white, ink),
   so paint follows the colour theme; a colour wheel or hex sets a custom one. Paint already on the wall keeps its
@@ -277,8 +282,98 @@ the visitor puts it there.
 - **Exceptions (user OK, 2026-10-30):** paint may sit over body copy and controls (the visitor painted it; it fades
   by default and Clear wipes it). Its rAF loop is allowed only while a can is held, a drip runs or paint fades, and
   it stops by itself. Under reduced motion there is no paint at all: no kit, no cursor, no engine.
-- **Cost:** `paint.js` (~9 KB gzipped) loads on first use, not with the page. Paint is canvas chunks of 64 cell rows
+- **Cost:** `paint.js` (~12 KB gzipped) loads on first use, not with the page; the canvas (`canvas.js` + `.css`,
+  ~9 KB gzipped) only when it's opened. Paint is canvas chunks of 64 cell rows
   that exist only where there is paint, written as dirty rectangles; the page never widens.
+
+## Canvas (R92–R94, user direction 2026-12-10)
+
+A place to paint for its own sake: the visitor picks a **graffiti spot**, paints it with the same spray engine,
+keeps it, and exports it as an image. Opened from the paint menu, never from the header nav.
+
+**Spots (R92), from research on where graffiti is actually painted:**
+
+| Spot | Why it's a spot | What's drawn |
+| --- | --- | --- |
+| **Brick wall** | The default wall of every city; the site's own wall is brick. | Running bond (7 × 2-cell bricks, 1-cell recessed mortar), chips, crumbled mortar; worn walls get **buff** patches (flat grey rolled over old tags). |
+| **Concrete** | Freeway noise walls and underpasses are now the most common walls to find graffiti on. | Board-formed, poured in lifts (a lift line every 36 rows, a control joint every 96 cells), form-tie holes on a 12-cell grid (some plugged, some bleeding rust), aggregate and bug holes. Cracks start at ties and lift lines, wander down, branch and taper, and stop at control joints; worn walls craze (a fine polygon net), spall (a hollow lit from above, rebar and its rust in the deep ones) and grow white efflorescence under cracks; buffs are flat coats. |
+| **Boxcar** | Freight cars sit on sidings for long periods and carry pieces for years; boxcar monikers predate spray graffiti. | The **whole car** where the screen is wide enough (the neighbours' ends either side): ribbed sides (each post lit and shadowed), a sliding door on its tracks with latch rods, made-up stencils (five-letter marks, so never a real railroad's), capacity data, a black data panel, reflective squares, ladders and stirrups, the brake wheel, the air reservoir, three-piece trucks with their spring nests, knuckle couplers. Wear: rust patches and streaks, a repainted patch behind the marks, ghosts of buffed tags. |
+| **Subway car** | The canvas of the 1970s–80s yards, until the clean-train programme ended it in 1989. | The **whole car** where it fits: a curved roof with its rain gutter, four door pairs (rubber edges, door windows), windows lit from inside (ceiling lights, seat backs, grab poles, glare), a route bullet and destination sign, car numbers, fluted steel under the belt rail, equipment boxes, trucks with springs, the gangway, chains and coupler. Wear: grime toward the bottom, scratched glass, ghosts of buffed tags. |
+| **Storm channel** | The concrete flood channels of Los Angeles, lined in the 1930s after the 1938 flood: miles of sloped grey wall. | A chain-link fence and coping, the sloped wall with joints, outfall pipes with stains, a waterline band, the floor and a trickle of water. |
+| **Roll-down gate** | Storefront shutters, down after closing, long a canvas (and the reason New York phased out solid gates). | Slats (a lit lip, the face, a groove), guide rails, a lock bar, brick piers between storefronts, rust, grime. |
+
+- **Wear** (Fresh, Worn, Wrecked) adds cracks, rust, stains, buff patches and missing bits; **New variant**
+  re-seeds the spot. Masonry hangs off a fixed grid from the top left, so a resize never moves a brick; vehicles
+  and the channel are laid out to the board's height, wheels and track always on screen.
+- **Same look as the site:** cells are the paint's square cells, each a 2 × 2 dither of `░ ▒ ▓ █`. Colours are
+  **theme tokens mixed into `--bg-primary`** (`SLOT_TOKENS` in `src/data/canvas.ts`): `--ui` faces, `--ui-3`
+  mortar and rails, `--ui-2` chips and water, `--title-x1` rust, `--title-x2` shadow and glass, `--title-ink`
+  cracks, `--white` glints. So a spot is dark and moody (paint pops on it) and re-colours with the theme.
+  Pink (`--accent`) is never used in a spot.
+- **Tooth:** each cell records how much spray sticks: mortar ~0.6, cracks 0.15, gate grooves 0.55, water 0.
+  Light coats let the texture show through; more passes cover it.
+
+**Spots v2 (R95, user direction 2026-12-10: "not immediately clear that it is a train"):** vehicles stand on a
+track in a night yard (a skyline with lit windows and water tanks, yard lights on poles, ballast, a weed or two),
+with the car's end, the coupler gap and the car before always in view. **R96 (user direction 2026-12-10: more
+canvas, less sky):** the car is sized from the board's height, at a real car's proportions: about a quarter of the
+board is sky (the skyline stays), a thin strip is track, the rest is the car and its trucks. It runs off the right
+edge, so the side is as big as the screen allows, the way a whole-car piece fills a car. Shading uses
+**tone ramps** (`STEEL`, `GREY`, `FREIGHT`): a shade lands between two neighbouring slots at one of the dither's
+levels, with a little noise per cell, so curved roofs, wheels and sheen are gradients in `░ ▒ ▓ █`, still only the
+theme's tokens. Text is a 3 × 5 stencil font at cell size. A wheel is a bright tread round a dark plate, which
+reads at any size.
+
+**Synthwave sunset (R97, user direction 2026-12-10):** over the train spots the sky is about a **fifth** of the
+board. In themes whose colours suit it, **Burner** and **Sunset**, a synthwave sun sets behind the skyline and the
+car:
+- The low sky glows with a haze.
+- The sun is yellow at the top, then orange, then magenta, cut by horizontal stripes that thicken toward the
+  horizon. The buildings are silhouetted in front of it, and the yard lights stay clear of it.
+- It's kept small: a radius of at most 10% of the board's width (14% on a phone), against the half-screen suns of
+  the genre. Every part is still `░ ▒ ▓ █` cells.
+
+Its colours are the tokens `--sun-top`, `--sun-mid`, `--sun-bottom` and `--sun-haze`, set from the spray palette
+in `canvas.css` (so pages don't carry them), and only for those two themes. A theme without them (Mint, DEFCON,
+Phosphor) keeps the plain night sky: blue, cyan or green under a magenta sun would fight the palette. A theme change
+redraws the spot.
+
+**Paint physics v3 (R94):** the paint feels the spot. All of it is pure code in `src/lib/paint/` (unit-tested);
+the page's paint is a smooth wall that soaks nothing, so it keeps its feel.
+- **Tooth:** a coat lands × the cell's tooth: a mortar joint takes ~60% of a pass, a crack 15%, water nothing.
+  Spray across brick and the joints stay lighter until more passes fill them, as on a real wall.
+- **Absorb:** porous surfaces drink the wet load (brick .35, concrete .45, channel .4; steel ~0, subway 0), so
+  the same hold drips less and shorter on masonry than on a train. Shown in the R94 shots.
+- **Runs feel the surface:** head speed × slip × slope (the channel's sloped wall .7, smooth steel 1.1–1.2), and
+  it catches crossing a recess (× 0.45 + 0.55·tooth): slower across each mortar joint or gate groove. A run that
+  meets running water (the channel's stream, tooth 0) ends there: the water carries it off.
+- **Can pressure:** a can's propellant cools as it boils off, and a cold can has less pressure. After 2.5s of
+  continuous spray the output falls 6% a second, to 62%, and it **sputters**: droplets drop out of the pass and
+  now and then come out as a heavy spit (a dot in `█`). Letting go warms it back (time constant 1s), so pulsing the
+  cap, as writers do, keeps it strong. The first time it gets cold the status says so. The block pen is a marker,
+  not a can: no pressure. This applies on the page too, but a 2.5s grace means a normal stroke never feels it.
+- **Kept paint** is restored as it was sprayed: the texture isn't applied a second time.
+- **Cost:** a stamp's cells and distances are cached per cap, width and mist, so a stamp no longer computes a
+  distance for every cell of its box: a full-width jumbo stamp 318 → 175 µs, a chisel 9 → 2 µs (Node, same
+  cells and random draws as before: a test checks every cap at every width).
+
+**Canvas mode (R93):**
+- **Paint menu → Open canvas** opens a full-screen dialog: a bar (spot, **Paint**, **Export PNG**, ✕) over the
+  spot. Paint goes on with the page's engine: same caps, colours, drips and menu. In the canvas the menu hides
+  "Paint on the page" and "Open canvas".
+- **Kept by default** (the page's paint fades by default): each spot keeps its own paint in localStorage, so a
+  visitor can come back to a piece. Keep paint off makes it fade, as on the page. Clear wipes the spot's paint.
+- **Spot menu:** a live thumbnail of each spot, its description, wear, and **New variant**.
+- **Export:** the spot and the paint, nearest-neighbour at 4 px per dither dot (1920 × 1080 screen → a
+  2560 × 1352 PNG), named `graffiti-<spot>-<date>.png`. No watermark: the art is the visitor's.
+- Under reduced motion there's no paint, so no canvas (it closes if motion is turned off while open).
+
+Sources (research, 2026-12-10): [Graffiti in New York City](https://en.wikipedia.org/wiki/Graffiti_in_New_York_City),
+[Clean Trains (99% Invisible)](https://99percentinvisible.org/episode/clean-trains/),
+[Getting Up, Staying Up: graffiti in the L.A. River (PBS SoCal)](https://www.pbssocal.org/confluence/getting-up-staying-up-history-of-graffiti-in-the-la-river),
+[Los Angeles River](https://en.wikipedia.org/wiki/Los_Angeles_River),
+[New York's metal gates as street art (Fast Company)](https://www.fastcompany.com/3054281/artists-are-turning-new-york-citys-ugly-metal-gates-into-stunning-street-art),
+[Railroading and graffiti (Trains)](https://www.trains.com/trn/videos-photos/photos/photo-galleries/railroading-and-the-illegal-art-of-graffiti).
 
 ## What art may never do
 

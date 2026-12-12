@@ -1,0 +1,182 @@
+---
+/**
+ * The canvas (R99): its own page, reached from the paint menu's "Open canvas" (not the nav). The
+ * site header stays, so the Colours and Accessibility menus work while painting.
+ *
+ * - canvas.js runs parser-blocking right after the markup, so the spot is drawn before the page's
+ *   first frame; `rel=expect` holds that frame (and a view transition's new snapshot) until then.
+ * - paint.js is loaded by site.js as usual (canvas.ts asks once the page has parsed), and paints the
+ *   board through window.slPaint.
+ * - Coming from another page, the old page dissolves away in ordered dither over this one (a
+ *   cross-document view transition typed `canvas`); where those aren't supported the canvas
+ *   dissolves in on its own. Neither under reduced motion. CSS: src/lib/canvas/dissolve.ts.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { dissolveCss } from '../lib/canvas/dissolve';
+
+// Types the view transition `canvas` (the site's own rule types every navigation `page`), or skips
+// it under reduced motion; with no transition at all, the canvas dissolves in by itself.
+const enter = `(function(){var h=document.documentElement;h.classList.add('canvas-enter');addEventListener('pagereveal',function(e){var t=e.viewTransition;if(!t)return;h.classList.remove('canvas-enter');if(h.hasAttribute('data-reduce-motion'))t.skipTransition();else{t.types.delete('page');t.types.add('canvas')}})})();`;
+---
+
+<BaseLayout
+    kind="canvas"
+    title="Canvas — Stephen Lyons"
+    description="Spray paint a pixel-art graffiti spot (a brick wall, a train, a shop gate) with real caps and drips, then export it as a PNG."
+    showFooter={false}
+    showScrollProgress={false}
+>
+    <Fragment slot="head">
+        <link rel="stylesheet" href="/scripts/canvas.css" />
+        <link rel="expect" href="#canvas-drawn" blocking="render" />
+        <style is:inline set:html={dissolveCss()}></style>
+        <script is:inline set:html={enter}></script>
+    </Fragment>
+    <main class="canvas-page" id="main">
+        <section class="canvas" data-canvas aria-labelledby="canvas-title">
+            <div class="canvas__bar">
+                <h1 class="canvas__title" id="canvas-title">
+                    Canvas
+                </h1>
+                <button type="button" popovertarget="canvas-spots" aria-haspopup="dialog">
+                    <span class="canvas__sr">Spot: </span>
+                    <span data-canvas-spot-label>Brick wall</span>
+                </button>
+                <button
+                    type="button"
+                    class="canvas__undo"
+                    data-paint-undo
+                    disabled
+                    title="Undo (Ctrl+Z)"
+                >
+                    <svg
+                        viewBox="0 0 9 9"
+                        width="14"
+                        height="14"
+                        aria-hidden="true"
+                        shape-rendering="crispEdges"
+                    >
+                        <path
+                            fill="currentColor"
+                            d="M0 3h1v2H0zM1 2h1v4H1zM2 1h1v6H2zM3 3h5v2H3zM7 4h2v4H7zM3 7h5v2H3z"
+                        ></path>
+                    </svg>
+                    Undo
+                </button>
+                <button
+                    type="button"
+                    class="canvas__paint"
+                    popovertarget="paint-menu"
+                    aria-haspopup="dialog"
+                >
+                    Paint
+                </button>
+                <button type="button" class="canvas__export" data-canvas-export>
+                    Export PNG
+                </button>
+                <a
+                    class="canvas__close"
+                    href="/"
+                    data-canvas-back
+                    aria-label="Leave the canvas"
+                    title="Leave the canvas"
+                >
+                    ✕
+                </a>
+            </div>
+            <div class="canvas__board" role="img" aria-label="Your canvas" data-canvas-board>
+                {/* Zoom and pan (R100) transform this; paint goes in it too. */}
+                <div class="canvas__view" data-canvas-view>
+                    <canvas class="canvas__bg" aria-hidden="true"></canvas>
+                </div>
+            </div>
+            <div class="canvas__zoom">
+                {/* The whole canvas, small, with the part on screen framed: drag to move around. */}
+                <div class="canvas__map" aria-hidden="true" data-canvas-map hidden>
+                    <canvas></canvas>
+                    <span class="canvas__frame"></span>
+                </div>
+                <div class="canvas__zoombar" role="group" aria-label="Zoom">
+                    <button
+                        type="button"
+                        data-canvas-zoom="-1"
+                        aria-label="Zoom out"
+                        title="Zoom out (−)"
+                    >
+                        −
+                    </button>
+                    <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value="0"
+                        aria-label="Zoom"
+                        data-canvas-zoom-range
+                    />
+                    <button
+                        type="button"
+                        data-canvas-zoom="1"
+                        aria-label="Zoom in"
+                        title="Zoom in (+)"
+                    >
+                        +
+                    </button>
+                    <button type="button" data-canvas-fit title="Fit the canvas to the screen (0)">
+                        <span data-canvas-zoom-label>100%</span>
+                    </button>
+                </div>
+            </div>
+            <p class="canvas__status" role="status" aria-live="polite" data-canvas-status></p>
+            <div class="canvas__off">
+                <p>
+                    Painting is off while motion is reduced: you can still look at each spot and
+                    export it. Turn motion back on in the
+                    <button type="button" popovertarget="accessibility-menu">
+                        Accessibility
+                    </button>
+                    menu to paint.
+                </p>
+            </div>
+            <noscript>
+                <p class="canvas__off canvas__off--noscript">The canvas needs JavaScript.</p>
+            </noscript>
+            <div
+                id="canvas-spots"
+                class="paint-menu canvas-spots"
+                popover
+                role="dialog"
+                aria-labelledby="canvas-spots-title"
+            >
+                <p class="paint-menu__title" id="canvas-spots-title">
+                    Spot
+                </p>
+                <fieldset class="paint-group">
+                    <legend class="paint-group__label">Where</legend>
+                    <div class="canvas-spots__grid" data-canvas-spots></div>
+                    <p class="paint-group__hint" data-canvas-spot-desc></p>
+                </fieldset>
+                <fieldset class="paint-group">
+                    <legend class="paint-group__label">Wear</legend>
+                    <div class="paint-seg" data-canvas-wear></div>
+                </fieldset>
+                <div class="paint-menu__foot">
+                    <button type="button" data-canvas-shuffle>
+                        New variant
+                    </button>
+                    <button
+                        type="button"
+                        class="paint-menu__close"
+                        popovertarget="canvas-spots"
+                        popovertargetaction="hide"
+                    >
+                        Done
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+    {/* Parser-blocking on purpose: the spot is drawn before the first frame (see above). */}
+    <script is:inline src="/scripts/canvas.js"></script>
+    <span id="canvas-drawn" hidden></span>
+</BaseLayout>

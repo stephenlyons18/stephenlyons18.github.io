@@ -18,6 +18,9 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
   can still. Paint fades by default, or keep it for the visit. In paint mode the
   cursor is a hollow ring the size of the spray (**Shift + scroll** resizes it); on touch, one finger sprays and two
   scroll. Off under reduced motion
+- **Canvas** (`/canvas/`): from the paint menu, dissolve into a full-screen canvas and paint a pixel-art graffiti spot (a brick wall,
+  cracked concrete, a freight boxcar, a subway car, a storm channel or a roll-down gate) in the theme's colours.
+  The art is kept per spot until you clear it, and **Export PNG** saves it as a crisp image
 - A pixel-block scroll progress strip, and on touch screens a grip on the right edge to drag through long pages
 - SEO and AI-search ready, all generated from the typed data:
   - canonical URLs, Open Graph/Twitter cards, and an OG image drawn from the ANSI art;
@@ -37,6 +40,7 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
 | `/about`    | Bio, work history, interactive skill graph / list, education                 |
 | `/projects` | Project write-ups with photo galleries                                       |
 | `/contact`  | `mailto:` contact form and profiles                                          |
+| `/canvas`   | Spray paint a graffiti spot and export it (from the paint menu, not the nav) |
 | `/404`      | ANSI error piece                                                             |
 
 ## The terminal
@@ -53,8 +57,29 @@ The can in the bottom-right corner (or **P**) switches paint mode on; **Esc**, *
 The sliders button beside it opens the menu: colour (the theme's palette, a colour wheel or a hex), cap, width
 (each cap's real line width, like distance from the wall), drips (off / some / lots), flow (thick / normal /
 thin paint), keep paint, and clear. Drips taper as they run and pick up wet paint on the way.
-**Shift + scroll** or **[ ]** change the width. A pen's pressure sets the flow. On touch, one finger
+**Shift + scroll** or **[ ]** change the width; the chisel's nib turns with the menu's dial, **Alt + scroll** or
+**Shift + [ ]** (or a pen's barrel rotation). A pen's pressure sets the flow. On touch, one finger
 sprays and two fingers scroll; with paint off, nothing you do paints.
+**Ctrl + Z** (Cmd + Z) undoes one stroke at a time, drips and all, and **Ctrl + Shift + Z** or **Ctrl + Y**
+redoes; **Clear** can be undone too. The undo button beside the kit (and in the canvas bar) does the same by
+tap. Undo is for the visit; a text field keeps its own Ctrl + Z.
+
+**Open canvas** (in the menu) goes to the canvas page, `/canvas/`, the page dissolving into it in ordered dither,
+coarse to fine (no animation under reduced motion). The canvas paints a graffiti spot: pick the spot, its wear (fresh / worn /
+wrecked) and a new variant from **Spot**; the paint menu works the same inside it; paint is kept per spot (in
+localStorage, gzipped) until you clear it; **Export PNG** downloads the spot and your paint at 4 px per dither dot.
+**Zoom** up to 800%: **+** and **−** zoom toward the pointer and **0** fits; scroll (or a trackpad), **Space +
+drag** or the middle button moves around, and so do the arrow keys when zoomed. The zoom bar (−, slider, +, Fit)
+and a map of the whole canvas sit bottom right: drag on the map to move the view. On a phone one finger sprays,
+two fingers pinch to zoom and move, and the bar and map work by tap. Ctrl + scroll is still the browser's zoom,
+Shift + scroll the width. Zoom is only a view: paint lands under the pointer at any zoom, and the cells, the kept
+paint and the export never change with it.
+✕ goes back to the page you came from. The header's **Colours** and **Accessibility** menus work there as
+everywhere, and the spot re-colours with the theme. Under reduced motion the spot still shows and exports, and
+the page says how to turn painting back on.
+Paint feels the spot: it sticks less in mortar, cracks and grooves, porous masonry soaks it (fewer, shorter
+drips than on a train), runs slow on the channel's slope and end at its water, and a can held down for long cools,
+weakens and sputters until you let go for a moment.
 
 ## Develop
 

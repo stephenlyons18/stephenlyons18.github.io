@@ -10,8 +10,11 @@
  * the shade ramp, █ ▓ ▒ ░ and gone, over FADE seconds: an ANSI dissolve rather than an alpha fade.
  */
 import { FULL, LEVEL_MASK, UNDER_MASK, dotCount, levelOf } from './spray';
+import { Step } from './undo';
 
 export const CHUNK_ROWS = 64;
+/** CSS px per cell (two dither dots) at a device pixel ratio: a dot is whole device pixels. */
+export const cellPx = (dpr: number) => (2 * Math.max(1, Math.round(3 * dpr))) / dpr;
 /** Bytes per cell in serialized kept paint. */
 export const CELL_BYTES = 9;
 /** Seconds unkept paint stays put before fading, then seconds to fade out. */
@@ -88,6 +91,26 @@ export type DrawCell = (
     underColor: number,
 ) => void;
 
+/**
+ * What the paint lands on (canvas mode, R94): how much of a coat sticks per cell (`tooth`, 0–255;
+ * recessed mortar, pits, cracks and grooves take less, water none), how much of the wet load the
+ * surface soaks up (`absorb`, 0–1; porous masonry drinks paint, so it drips less), and how fast runs
+ * go on it (`speed`: slip × slope). No texture: a smooth wall that soaks nothing (the page).
+ */
+export interface Texture {
+    cols: number;
+    rows: number;
+    tooth: Uint8Array;
+    absorb: number;
+    speed: number;
+}
+
+/** A cell's tooth, 0–1 (1 off the texture, or with none). */
+export function toothAt(t: Texture | null, x: number, y: number): number {
+    if (!t || x < 0 || y < 0 || x >= t.cols || y >= t.rows) return 1;
+    return t.tooth[y * t.cols + x]! / 255;
+}
+
 /** How much of unkept paint still shows at `age` seconds (1 → 0). */
 export const fadeAt = (age: number) => (age < HOLD ? 1 : Math.max(0, 1 - (age - HOLD) / FADE));
 
@@ -97,6 +120,10 @@ export class Surface {
     readonly palette: string[] = [''];
     /** Unkept paint fades; kept paint stays. */
     fading = true;
+    /** The surface under the paint (canvas mode); null is the page's smooth wall. */
+    texture: Texture | null = null;
+    /** The undo step being recorded (R98): every cell changed while it's set is journaled first. */
+    step: Step | null = null;
     constructor(
         public cols: number,
         public rows: number,
@@ -128,9 +155,18 @@ export class Surface {
      */
     deposit(x: number, y: number, cover: number, wet: number, color: number, now: number): number {
         if (!this.inside(x, y)) return 0;
+        const t = this.texture;
+        if (t) {
+            // Spray that doesn't reach a recess doesn't land; what lands, a porous wall drinks.
+            const k = toothAt(t, x, y);
+            if (!k) return this.wetAt(x, y, now);
+            cover *= k;
+            wet *= k * (1 - t.absorb);
+        }
         const c = this.chunk(y, true)!;
         const ly = y - c.index * CHUNK_ROWS;
         const i = ly * this.cols + x;
+        this.note(c, i);
         const age = now - c.time[i]!;
         // A different colour always goes on top: what shows now becomes the under layer.
         if (c.color[i] !== color) this.overlay(c, i, color, now);
@@ -167,7 +203,10 @@ export class Surface {
     /** Set a cell's wet load (paint over the threshold has run off into a drip). */
     setWet(x: number, y: number, wet: number): void {
         const c = this.chunk(y);
-        if (c && this.inside(x, y)) c.wet[(y - c.index * CHUNK_ROWS) * this.cols + x] = wet;
+        if (!c || !this.inside(x, y)) return;
+        const i = (y - c.index * CHUNK_ROWS) * this.cols + x;
+        this.note(c, i);
+        c.wet[i] = wet;
     }
 
     /**
@@ -179,6 +218,7 @@ export class Surface {
         const c = this.chunk(y, true)!;
         const ly = y - c.index * CHUNK_ROWS;
         const i = ly * this.cols + x;
+        this.note(c, i);
         if (c.color[i] !== color) this.overlay(c, i, color, now);
         this.dryTo(c, i, now);
         if (bits === FULL) {
@@ -190,6 +230,45 @@ export class Surface {
         }
         c.time[i] = now;
         c.touch(x, ly);
+    }
+
+    /** Journal cell i of chunk c into the step being recorded, if any (R98). */
+    private note(c: Chunk, i: number): void {
+        this.step?.note(c.index * CHUNK_ROWS * this.cols + i, c, i);
+    }
+
+    /**
+     * Undo or redo a step (R98): swap its kept cells with what the surface has now, so the same
+     * swap again puts them back. A Clear's chunks swap with the surface's (`onDrop` gets each
+     * chunk that goes, so its canvas can go too).
+     */
+    swap(s: Step, onDrop?: (c: Chunk) => void): void {
+        if (s.chunks) {
+            const had = new Map(this.chunks);
+            this.chunks.clear();
+            for (const c of had.values()) onDrop?.(c);
+            for (const [i, c] of s.chunks) {
+                // Its canvas went with it: everything redraws.
+                c.shown.fill(0);
+                c.dx0 = c.px0;
+                c.dx1 = c.px1;
+                c.dy0 = c.py0;
+                c.dy1 = c.py1;
+                this.chunks.set(i, c);
+            }
+            s.chunks = had;
+            return;
+        }
+        const W = this.cols;
+        for (let n = 0; n < s.n; n++) {
+            const k = s.cell[n]!;
+            const y = Math.floor(k / W);
+            if (y >= this.rows) continue;
+            const c = this.chunk(y, true)!;
+            const i = k - c.index * CHUNK_ROWS * W;
+            s.swapCell(n, c, i);
+            c.touch(k - y * W, y - c.index * CHUNK_ROWS);
+        }
     }
 
     /** Bring a cell's wet load up to `now` before its paint time moves there. */
@@ -211,6 +290,7 @@ export class Surface {
         if (!w) return 0;
         const c = this.chunk(y)!;
         const i = (y - c.index * CHUNK_ROWS) * this.cols + x;
+        this.note(c, i);
         // Scaled where it's stored, so what's left keeps drying on the same clock.
         c.wet[i] = c.wet[i]! * (1 - frac);
         return w * frac;
@@ -223,6 +303,7 @@ export class Surface {
         if (!c) return;
         const ly = y - c.index * CHUNK_ROWS;
         const i = ly * this.cols + x;
+        this.note(c, i);
         if (on) {
             if (c.color[i] !== color) this.overlay(c, i, color, now);
             this.dryTo(c, i, now);
@@ -362,6 +443,14 @@ export class Surface {
 
     /** Paint back what `serialize` wrote, `scale` = old cell size ÷ new (a different screen). */
     load(palette: string[], data: Uint8Array, now: number, scale = 1): void {
+        // Kept shades go back as they were: the texture already shaped them when they were sprayed.
+        const texture = this.texture;
+        this.texture = null;
+        this.loadCells(palette, data, now, scale);
+        this.texture = texture;
+    }
+
+    private loadCells(palette: string[], data: Uint8Array, now: number, scale: number): void {
         const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
         for (let o = 0; o + CELL_BYTES <= data.length; o += CELL_BYTES) {
             const hex = palette[v.getUint8(o + 5)];

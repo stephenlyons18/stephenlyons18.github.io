@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { jobs } from '../data/experience';
 import projects from '../data/projects';
-import { ROUTES, SECURITY, SITE } from '../data/site';
+import { BLURBS, ROUTES, SECURITY, SITE } from '../data/site';
 import { skills } from '../data/skills';
 import {
     ldJson,
@@ -61,7 +61,13 @@ describe('llms.txt', () => {
         expect(txt).toMatch(/^## Projects$/m);
     });
     test('links every route and every project', () => {
-        for (const r of ROUTES) expect(txt).toContain(`](${SITE.url}${r.path})`);
+        for (const r of ROUTES) {
+            expect(txt).toContain(`](${SITE.url}${r.path})`);
+            // Each route has its one line (BLURBS, kept out of the bundled ROUTES).
+            expect(BLURBS[r.path], r.path).toMatch(/^\S.{10,}$/);
+            expect(txt).toContain(`): ${BLURBS[r.path]}`);
+        }
+        expect(Object.keys(BLURBS).sort()).toEqual(ROUTES.map((r) => r.path).sort());
         for (const p of projects)
             expect(txt).toContain(`[${p.title}](${SITE.url}/projects/#${p.id})`);
     });
