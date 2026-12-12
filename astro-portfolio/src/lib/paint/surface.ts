@@ -13,6 +13,8 @@ import { FULL, LEVEL_MASK, UNDER_MASK, dotCount, levelOf } from './spray';
 import { Step } from './undo';
 
 export const CHUNK_ROWS = 64;
+/** CSS px per cell (two dither dots) at a device pixel ratio: a dot is whole device pixels. */
+export const cellPx = (dpr: number) => (2 * Math.max(1, Math.round(3 * dpr))) / dpr;
 /** Bytes per cell in serialized kept paint. */
 export const CELL_BYTES = 9;
 /** Seconds unkept paint stays put before fading, then seconds to fade out. */

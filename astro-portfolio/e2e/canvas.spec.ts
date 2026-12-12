@@ -2,8 +2,9 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
-// Canvas mode (R93): opened from the paint menu, paint a graffiti spot, kept per spot, follows the
-// theme, exports a PNG, closes back to the menu button.
+// The canvas (R93; its own page, /canvas/, since R99): opened from the paint menu with a dither
+// dissolve, paint a graffiti spot, kept per spot, follows the theme, exports a PNG, and Back returns
+// to the page it came from. The header's Colours and Accessibility menus work here too.
 
 test.beforeEach(({ page }) => page.addInitScript(() => sessionStorage.setItem('sl-booted', '1')));
 
@@ -37,14 +38,26 @@ const bgInfo = (page: Page) =>
         return { sum, varied, w: cv.width, h: cv.height };
     });
 
-async function openCanvas(page: Page) {
-    await page.goto('/contact/');
+/** The spot is drawn and paint is attached to the board. */
+async function ready(page: Page) {
+    await expect(page.locator('.canvas')).toBeVisible();
+    await expect.poll(async () => (await bgInfo(page)).varied).toBeGreaterThan(500);
+    await expect(page.locator('.canvas__board .paint-capture')).toHaveCount(1);
+    // The dissolve in takes the pointer until it's done, as it would a visitor's.
+    await expect
+        .poll(() =>
+            page.evaluate(() => document.documentElement.matches(':active-view-transition')),
+        )
+        .toBe(false);
+}
+
+/** From a page, through the paint menu's link, as a visitor gets there. */
+async function openCanvas(page: Page, from = '/contact/') {
+    await page.goto(from);
     await page.locator('.paint-fab--menu').click();
-    const btn = page.locator('[data-paint-canvas]');
-    await expect(btn).toBeEnabled();
-    await btn.click();
-    await expect(page.locator('dialog.canvas')).toBeVisible();
-    await expect.poll(async () => (await bgInfo(page)).varied).toBeGreaterThan(1000);
+    await page.locator('[data-paint-canvas]').click();
+    await expect(page).toHaveURL(/\/canvas\/$/);
+    await ready(page);
 }
 
 /** A board drag with a frame per step (spray is laid down by time). */
@@ -67,16 +80,21 @@ const kept = (page: Page, spot: string) =>
 test.describe('mouse', () => {
     test.skip(({ isMobile }) => isMobile, 'mouse devices');
 
-    test('opens from the paint menu, paints the spot, keeps it, closes back to the menu', async ({
+    test('opens from the paint menu, paints the spot, keeps it, Back returns to the page', async ({
         page,
     }) => {
         await openCanvas(page);
+        // The page's own paint kit stays out of the way: the bar has Undo and Paint.
+        await expect(page.locator('.paint-kit')).toBeHidden();
         // Keep paint is on by default in the canvas.
         await page.locator('.canvas__bar [popovertarget="paint-menu"]').click();
         await expect(page.locator('#paint-menu [data-paint-keep]')).toBeChecked();
         await page.keyboard.press('Escape');
         await expect(page.locator('#paint-menu')).toBeHidden();
-        await expect(page.locator('dialog.canvas')).toBeVisible();
+        // On the canvas, the menu doesn't offer page paint or the canvas itself.
+        await page.locator('.canvas__bar [popovertarget="paint-menu"]').click();
+        await expect(page.locator('#paint-menu [data-paint-canvas]')).toBeHidden();
+        await page.keyboard.press('Escape');
 
         const box = (await page.locator('.canvas__board').boundingBox())!;
         await drag(page, [box.x + 80, box.y + 120], [box.x + 420, box.y + 160]);
@@ -90,16 +108,40 @@ test.describe('mouse', () => {
         // Kept as soon as the paint is still.
         await expect.poll(() => kept(page, 'brick')).toBeGreaterThan(20);
 
-        // Escape closes it and focus goes back to the paint settings button.
-        await page.keyboard.press('Escape');
-        await expect(page.locator('dialog.canvas')).toBeHidden();
-        await expect(page.locator('.paint-fab--menu')).toBeFocused();
-        await expect(page.locator('#paint-menu')).toHaveCount(1);
+        // Back goes to the page it came from.
+        await page.locator('[data-canvas-back]').click();
+        await expect(page).toHaveURL(/\/contact\/$/);
+        await expect(page.locator('.paint-fab--menu')).toBeVisible();
 
-        // Next visit: the spot comes back with its paint.
-        await page.reload();
-        await openCanvas(page);
+        // Next visit, straight to the address: the spot comes back with its paint.
+        await page.goto('/canvas/');
+        await ready(page);
         await expect.poll(() => boardPainted(page)).toBeGreaterThan(200);
+        // With nowhere on the site to go back to, Back goes home.
+        await page.locator('[data-canvas-back]').click();
+        await expect(page).toHaveURL(/\/$/);
+    });
+
+    test('the header menus work here: a theme from Colours recolours the spot', async ({
+        page,
+    }) => {
+        await page.goto('/canvas/');
+        await ready(page);
+        const before = await bgInfo(page);
+        await page.locator('.site-header [popovertarget="accessibility-menu"]').click();
+        await page
+            .locator('#accessibility-menu')
+            .getByRole('radio', { name: /Sunset/ })
+            .check();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'sunset');
+        await expect.poll(async () => (await bgInfo(page)).sum).not.toBe(before.sum);
+        // Reduced motion from the same menu: paint leaves, the spot stays, the page says why.
+        await page.locator('#accessibility-menu [data-accessibility="motion"]').check();
+        await expect(page.locator('.canvas__off')).toBeVisible();
+        await expect(page.locator('.canvas__board .paint-capture')).toHaveCount(0);
+        await page.locator('#accessibility-menu [data-accessibility="motion"]').uncheck();
+        await expect(page.locator('.canvas__off')).toBeHidden();
+        await expect(page.locator('.canvas__board .paint-capture')).toHaveCount(1);
     });
 
     test('each spot keeps its own paint; wear and variant redraw the spot', async ({ page }) => {
@@ -194,7 +236,7 @@ test.describe('mouse', () => {
         await expect.poll(() => boardPainted(page)).toBe(a);
     });
 
-    test('Clear wipes the board and its kept copy; the dialog passes axe', async ({ page }) => {
+    test('Clear wipes the board and its kept copy; the page passes axe', async ({ page }) => {
         await openCanvas(page);
         const box = (await page.locator('.canvas__board').boundingBox())!;
         await drag(page, [box.x + 60, box.y + 60], [box.x + 260, box.y + 80]);
@@ -208,7 +250,7 @@ test.describe('mouse', () => {
 
         await page.locator('.canvas__bar [popovertarget="canvas-spots"]').click();
         const results = await new AxeBuilder({ page })
-            .include('dialog.canvas')
+            .include('.canvas')
             .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
             .analyze();
         expect(results.violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
@@ -222,10 +264,9 @@ test.describe('touch', () => {
         await page.goto('/contact/');
         await page.waitForTimeout(1200);
         await page.locator('.paint-fab--menu').tap();
-        await expect(page.locator('[data-paint-canvas]')).toBeEnabled();
         await page.locator('[data-paint-canvas]').tap();
-        await expect(page.locator('dialog.canvas')).toBeVisible();
-        await expect.poll(async () => (await bgInfo(page)).varied).toBeGreaterThan(500);
+        await expect(page).toHaveURL(/\/canvas\/$/);
+        await ready(page);
 
         const cdp = await page.context().newCDPSession(page);
         const touch = (type: string, pts: [number, number][]) =>
@@ -246,7 +287,27 @@ test.describe('touch', () => {
         // A tap straight after a touch gesture can be taken as the gesture's end, not a click (as on
         // a real phone): let it settle first.
         await page.waitForTimeout(800);
-        await page.locator('[data-canvas-close]').tap();
-        await expect(page.locator('dialog.canvas')).toBeHidden();
+        await page.locator('[data-canvas-back]').tap();
+        await expect(page).toHaveURL(/\/contact\/$/);
+    });
+});
+
+test.describe('reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('no paint, but the spot shows and exports, and the page says how to paint', async ({
+        page,
+    }) => {
+        await page.goto('/canvas/');
+        await expect.poll(async () => (await bgInfo(page)).varied).toBeGreaterThan(500);
+        await expect(page.locator('.canvas__off')).toBeVisible();
+        await expect(page.locator('.canvas__bar [data-paint-undo]')).toBeHidden();
+        await page.waitForTimeout(800);
+        expect(await page.evaluate(() => !!window.slPaint)).toBe(false);
+        const [dl] = await Promise.all([
+            page.waitForEvent('download'),
+            page.locator('[data-canvas-export]').click(),
+        ]);
+        expect(dl.suggestedFilename()).toMatch(/\.png$/);
     });
 });

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { PAGES } from './pages';
+import { ART_PAGES, PAGES } from './pages';
 
 // The accessibility menu (Header.astro popover + site.ts initAccessibilityMenu + BaseLayout head script).
 
@@ -89,7 +89,7 @@ test('plain headings: art hidden, a real visible heading in its place, no overfl
     page,
 }) => {
     await page.addInitScript(() => localStorage.setItem('sl-accessibility', '{"plain":true}'));
-    for (const path of PAGES) {
+    for (const path of ART_PAGES) {
         await page.goto(path);
         const title = page.locator('.ansi-title:not(.ansi-title--deco)').first();
         await expect(title.locator('svg').first()).toBeHidden();

@@ -37,7 +37,7 @@ const mini = (style: 'bubble' | 'wild') =>
             <span class="logo-bracket">[</span>SL<span class="logo-bracket">]</span>
         </a>
         <nav class="nav-links" role="navigation" aria-label="Main navigation">
-            {ROUTES.map((r) => (
+            {ROUTES.filter((r) => r.nav !== false).map((r) => (
                 <a href={r.path} class:list={[isActive(r.path) && 'active']}>
                     {r.name}
                 </a>

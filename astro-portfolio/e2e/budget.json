@@ -32,6 +32,14 @@
             "html": 53,
             "data": 84
         },
+        "/canvas/": {
+            "js": 124,
+            "css": 62,
+            "font": 30,
+            "img": 10,
+            "html": 37,
+            "data": 1
+        },
         "/404.html": {
             "js": 72,
             "css": 58,
@@ -41,7 +49,7 @@
             "data": 84
         }
     },
-    "noFramework": ["/", "/projects/", "/contact/", "/404.html"],
+    "noFramework": ["/", "/projects/", "/contact/", "/canvas/", "/404.html"],
     "load": {
         "lcpMs": 2500,
         "cls": 0.05,

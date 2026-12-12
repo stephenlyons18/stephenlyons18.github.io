@@ -33,7 +33,7 @@ hand-offs. The board and PRs are the coordination layer.
   passed, with no bypass. CI skips PRs that touch neither `astro-portfolio/` nor workflows, so for one of those
   run `gh workflow run ci.yml --ref <head-branch>` to put the check on its head commit.
 - `dev`: integration. Default base for normal work.
-- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **Open now: `epic/canvas`** (R92–R94,
+- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **Open now: `epic/canvas`** (R92–R101,
   canvas mode). The last one, `epic/audit` (R81–R90), merged into `dev` in #125. While an epic exists, work-item branches are cut from
   it and PR into it. When the epic is done, it PRs into `dev` as one grouped PR (that's where the user signs off),
   and the branch is deleted after merge. With no epic open, items branch from and PR into `dev`.
@@ -142,8 +142,8 @@ pnpm preview        # serve dist/
   (tilt, draggable art), `accessibility-menu`, `headings` (style/colour switching, both styles fit and pass axe),
   `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
   `resilience` (storage blocked: no errors, nav, menus, terminal and paint still work),
-  `canvas` (open from the menu, paint, kept per spot across reloads, spot/wear/variant, theme, PNG export, Clear,
-  axe, Escape returns focus, touch),
+  `canvas` (open from the menu, paint, kept per spot across reloads, spot/wear/variant, theme and reduced motion
+  from the header menus, PNG export, Clear, axe, Back returns to the page, touch),
   `budget` (bytes per page by kind vs `e2e/budget.json`, plus LCP/CLS/blocking time on a throttled phone) and
   `perf` (scroll frame timing, composited layers at rest).
   - The last two run after the functional tests, in the `budget-*` and then `perf-*` projects, so they measure
@@ -155,7 +155,7 @@ pnpm preview        # serve dist/
 ## Architecture
 
 - `src/layouts/BaseLayout.astro` wraps every page (`fixedFooter`, `fullFooter`, `showHeader`,
-  `showScrollProgress` props; the last also gives touch screens the right-edge scrub grip). Pages: `index`, `about`, `projects`, `contact`, `404`.
+  `showScrollProgress` props; the last also gives touch screens the right-edge scrub grip). Pages: `index`, `about`, `projects`, `contact`, `canvas` (R99; a tool page: no footer, not in the nav, in `ROUTES` with `nav: false`), `404`.
 - `src/scripts/site.ts`, `terminal.ts`, `fx.ts`, `wall.ts` and `paint.ts` are bundled by **esbuild** (not Astro) into IIFEs at
   `public/scripts/` (generated, git-ignored).
   - Only `site.js` is in the page (`<script is:inline defer>`).
@@ -168,12 +168,16 @@ pnpm preview        # serve dist/
     Undo (R98): the surface journals each cell a step (a stroke and its drips, or a Clear) first changes,
     and undo/redo swap those back (`src/lib/paint/undo.ts`). Anything that changes paint cells must go
     through `Surface` methods, or undo won't see it.
-  - paint.js loads `canvas.js` + `canvas.css` (canvas mode, R93) the first time the menu's **Open canvas** is
-    used. The canvas is a modal `<dialog>`; paint.ts paints its board through `window.slPaint.board()`
+  - The canvas (R93) is its own page since R99, `src/pages/canvas.astro`, which the menu's **Open canvas**
+    links to. It links `canvas.css` and runs `canvas.js` parser-blocking after its markup, so the spot is drawn
+    before first paint (`<link rel="expect" blocking="render">`); a cross-document view transition typed
+    `canvas` dissolves it in over the old page (an ordered-dither mask from `src/lib/canvas/dissolve.ts`,
+    gradients, not images, which aren't decoded in time). canvas.ts asks site.js for paint.js by firing the
+    paint menu's `toggle` event, and paint.ts fires `sl-paint-ready` once loaded. paint.ts paints the board through `window.slPaint.board()`
     (types in `src/scripts/paintApi.ts`, type-only, so `site.js` gains no bytes), keeping each spot's paint in
-    localStorage (`sl-canvas-art:<spot>`, gzipped by `src/lib/paint/pack.ts`). The paint menu moves into the
-    dialog while it's open. Canvas styles live in `src/styles/canvas.css`, not `global.css`, so pages don't
-    carry them. Spots are drawn by `src/lib/canvas/` (below).
+    localStorage (`sl-canvas-art:<spot>`, gzipped by `src/lib/paint/pack.ts`). Canvas styles live in
+    `src/styles/canvas.css`, not `global.css`, so pages don't carry them. Wall pieces skip the canvas page
+    (no pool fetched), and `ART_PAGES` in `e2e/pages.ts` leaves it out of the title-art and wall checks. Spots are drawn by `src/lib/canvas/` (below).
   - It loads `fx.js` (Motion's `motion/mini` + `spring`: card tilt, draggable art, touch focus) on idle,
     only on pages with something to animate and never under reduced motion. Animation code goes in `fx.ts`
     or CSS, compositor-only (transform/opacity), and stops under `data-reduce-motion`.
@@ -226,11 +230,12 @@ pnpm preview        # serve dist/
     `llms-full.txt` (llmstxt.org) and `.well-known/security.txt` (RFC 9116, from `SECURITY` in `site.ts`; its
     Expires moves forward with each deploy, so a year without a deploy lets it lapse).
   - `og.png` is the hero piece (`src/lib/ansi/piece.ts` → `pieceToSvg` with fixed colours) rasterised by sharp.
-  - A new page needs a `ROUTES` entry; `seo.spec` checks the meta, JSON-LD, sitemap and one `<h1>` with no
+  - A new page needs a `ROUTES` entry and its llms.txt line in `BLURBS` (kept out of `ROUTES`, which the
+    terminal bundles; a unit test checks every route has one); `seo.spec` checks the meta, JSON-LD, sitemap and one `<h1>` with no
     skipped heading levels.
 - `scripts/postbuild.mjs` rewrites absolute URLs in `dist/*.html` to relative ones, and links pages by their
   **directory URL** (`../about/`), so the address bar never shows `index.html`. It finds routes on disk; a new page
-  needs only its `ROUTES` entry (nav, terminal `cd`, sitemap and llms.txt read it).
+  needs only its `ROUTES` entry and `BLURBS` line (nav, terminal `cd`, sitemap and llms.txt read them).
 - **Content-Security-Policy (R69)** is a `<meta>` tag (GitHub Pages can't send headers) that `postbuild.mjs` adds last,
   from `scripts/csp.mjs`: the policy plus a sha256 for each inline `<script>` and `<style>` the page ships, so an
   injected script never runs. It isn't Astro's `security.csp`, which hashes before postbuild edits inline styles.

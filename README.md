@@ -18,7 +18,7 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
   can still. Paint fades by default, or keep it for the visit. In paint mode the
   cursor is a hollow ring the size of the spray (**Shift + scroll** resizes it); on touch, one finger sprays and two
   scroll. Off under reduced motion
-- **Canvas**: from the paint menu, open a full-screen canvas and paint a pixel-art graffiti spot (a brick wall,
+- **Canvas** (`/canvas/`): from the paint menu, dissolve into a full-screen canvas and paint a pixel-art graffiti spot (a brick wall,
   cracked concrete, a freight boxcar, a subway car, a storm channel or a roll-down gate) in the theme's colours.
   The art is kept per spot until you clear it, and **Export PNG** saves it as a crisp image
 - A pixel-block scroll progress strip, and on touch screens a grip on the right edge to drag through long pages
@@ -40,6 +40,7 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
 | `/about`    | Bio, work history, interactive skill graph / list, education                 |
 | `/projects` | Project write-ups with photo galleries                                       |
 | `/contact`  | `mailto:` contact form and profiles                                          |
+| `/canvas`   | Spray paint a graffiti spot and export it (from the paint menu, not the nav) |
 | `/404`      | ANSI error piece                                                             |
 
 ## The terminal
@@ -63,10 +64,13 @@ sprays and two fingers scroll; with paint off, nothing you do paints.
 redoes; **Clear** can be undone too. The undo button beside the kit (and in the canvas bar) does the same by
 tap. Undo is for the visit; a text field keeps its own Ctrl + Z.
 
-**Open canvas** (in the menu) paints a graffiti spot instead of the page: pick the spot, its wear (fresh / worn /
+**Open canvas** (in the menu) goes to the canvas page, `/canvas/`, the page dissolving into it in ordered dither,
+coarse to fine (no animation under reduced motion). The canvas paints a graffiti spot: pick the spot, its wear (fresh / worn /
 wrecked) and a new variant from **Spot**; the paint menu works the same inside it; paint is kept per spot (in
 localStorage, gzipped) until you clear it; **Export PNG** downloads the spot and your paint at 4 px per dither dot.
-**Esc** or ✕ closes it. The spot re-colours when you change the colour theme.
+✕ goes back to the page you came from. The header's **Colours** and **Accessibility** menus work there as
+everywhere, and the spot re-colours with the theme. Under reduced motion the spot still shows and exports, and
+the page says how to turn painting back on.
 Paint feels the spot: it sticks less in mortar, cracks and grooves, porous masonry soaks it (fewer, shorter
 drips than on a train), runs slow on the channel's slope and end at its water, and a can held down for long cools,
 weakens and sputters until you let go for a moment.

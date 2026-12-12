@@ -3096,7 +3096,11 @@ html[data-title-style='wild'] .accessibility-preview__piece[data-piece='wild'] {
     border-top: 1px solid var(--border);
 }
 .accessibility-menu__foot button,
-.paint-menu__foot button {
+.paint-menu__foot button,
+.paint-menu__link {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
     min-height: 44px;
     padding: 0 1rem;
     font-family: var(--font-display);

@@ -57,23 +57,16 @@ import {
     stamp,
 } from '../lib/paint/spray';
 import { canZip, fromB64, gunzip, gzip, toB64 } from '../lib/paint/pack';
-import { CELL_BYTES, CHUNK_ROWS, Surface, type Chunk } from '../lib/paint/surface';
+import { CELL_BYTES, CHUNK_ROWS, Surface, cellPx, type Chunk } from '../lib/paint/surface';
 import { History, Step } from '../lib/paint/undo';
-import type { BoardOpts, CanvasApi, PaintApi } from './paintApi';
+import type { BoardOpts, PaintApi } from './paintApi';
 import { clearStore, readStore, writeStore } from './storage';
 
 declare global {
     interface Window {
         slPaint?: PaintApi;
-        slCanvas?: CanvasApi;
     }
 }
-
-/** canvas.js sits beside this script; read while this script runs (currentScript is set then). */
-const CANVAS_SRC = (document.currentScript as HTMLScriptElement | null)?.src.replace(
-    /paint\.js(\?.*)?$/,
-    'canvas.js',
-);
 
 const root = document.documentElement;
 const motionOff = () => root.hasAttribute('data-reduce-motion');
@@ -146,7 +139,7 @@ function ensureLayer(): void {
 function measure(): void {
     if (!layer) return;
     const dpr = window.devicePixelRatio || 1;
-    const next = (2 * Math.max(1, Math.round(3 * dpr))) / dpr;
+    const next = cellPx(dpr);
     const r = layer.getBoundingClientRect();
     // A board (canvas mode) is fixed on screen: its cells are counted from its client box.
     layerX = r.left + (board ? 0 : window.scrollX);
@@ -767,7 +760,7 @@ document.addEventListener('keydown', (e) => {
         return;
     }
     if (motionOff() || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
-    // On a board paint is always on, and Escape belongs to the canvas dialog.
+    // On a board (the canvas page) paint is always on: P and Escape have nothing to switch.
     if (turnKey(e)) return;
     if (board) {
         if (e.key === '[') setSize(settings.size - 1);
@@ -1132,8 +1125,8 @@ new MutationObserver((records) => {
 if (settings.color.startsWith('--') && !PAINT_TOKENS.some((t) => t.token === settings.color))
     settings.color = PAINT_TOKENS[0]!.token;
 
-// ── Canvas mode (R93): the same engine paints a board in the canvas dialog ─────────────────────
-// canvas.ts owns the dialog and the spot; here the board just swaps in for the page: its own layer,
+// ── Canvas mode (R93): the same engine paints a board on the canvas page (R99) ────────────────
+// canvas.ts owns the page and the spot; here the board just swaps in for the page: its own layer,
 // surface, drips and kept paint, while the page's wait untouched until the canvas closes.
 interface Board extends BoardOpts {
     capture: HTMLDivElement;
@@ -1188,8 +1181,6 @@ function enterBoard(o: BoardOpts): void {
     drips.viscosity = viscosity();
     measure();
     ro.observe(layer);
-    // The ring has to be inside the modal dialog to show above it (the top layer).
-    o.el.closest('dialog')?.append(ring);
     syncMenu();
     syncUndo();
     void loadArt();
@@ -1208,7 +1199,6 @@ function exitBoard(): void {
     board = null;
     pageState = null;
     overSurface = false;
-    document.body.appendChild(ring);
     measure();
     syncMenu();
     syncUndo();
@@ -1225,28 +1215,6 @@ function drawPaint(ctx: CanvasRenderingContext2D, scale: number): void {
         ctx.drawImage(t.cv, 0, i * CHUNK_ROWS * 2 * scale, t.cv.width * scale, t.cv.height * scale);
 }
 
-let canvasLoading: Promise<void> | null = null;
-function openCanvas(): void {
-    if (!CANVAS_SRC || motionOff()) return;
-    canvasLoading ??= new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = CANVAS_SRC;
-        s.onload = () => resolve();
-        s.onerror = () => {
-            canvasLoading = null;
-            reject(new Error('canvas failed to load'));
-        };
-        document.head.appendChild(s);
-    });
-    canvasLoading.then(
-        () => window.slCanvas?.open(),
-        () => toast('The canvas failed to load. Try again?'),
-    );
-}
-const canvasBtn = q<HTMLButtonElement>('[data-paint-canvas]');
-canvasBtn?.addEventListener('click', openCanvas);
-if (canvasBtn) canvasBtn.disabled = !CANVAS_SRC;
-
 resolveColor();
 syncMenu();
 void loadArt();
@@ -1262,3 +1230,5 @@ window.slPaint = {
     clear: clearPaint,
     undo: () => undo(),
 };
+// The canvas page (R99) attaches its board as soon as the engine is here.
+document.dispatchEvent(new Event('sl-paint-ready'));
