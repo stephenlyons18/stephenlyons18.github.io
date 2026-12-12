@@ -13,9 +13,10 @@
    - Under reduced motion there's no paint: the spot still shows and exports, and the page says
      how to turn painting back on (canvas.css).
    - Zoom and pan (R100): one transform on the view (src/lib/canvas/view.ts), never the cells.
-     + and − zoom toward the pointer, 0 fits; scroll, Space + drag or the middle button move the
-     view; the zoom bar and the map do both by hand. On touch, one finger sprays and two pinch.
-     Ctrl + scroll (the browser's zoom), Shift + scroll (width) and Alt + scroll (nib) are left alone.
+     The scroll wheel (R104), + and − zoom toward the pointer, 0 fits; Space + drag, the middle
+     button, the arrows or a sideways scroll move the view; the zoom bar and the map do both by
+     hand. On touch, one finger sprays and two pinch. Ctrl + scroll (the browser's zoom), Shift +
+     scroll (width) and Alt + scroll (nib) are left alone.
    ============================================================ */
 
 import {
@@ -37,6 +38,7 @@ import {
     sliderToZoom,
     stepZoom,
     visible,
+    wheelZoom,
     zoomAt,
     zoomLabel,
     zoomToSlider,
@@ -213,7 +215,7 @@ function init(el: HTMLElement): void {
             say(
                 matchMedia('(pointer: coarse)').matches
                     ? 'One finger sprays; pinch with two to zoom and move. Your canvas is kept until you clear it.'
-                    : 'Drag to spray. + and − zoom, scroll or Space + drag moves, Ctrl+Z undoes. Your canvas is kept until you clear it.',
+                    : 'Drag to spray. Scroll or + and − zoom, Space + drag moves, Ctrl+Z undoes. Your canvas is kept until you clear it.',
             );
     }
     /** Ask site.js for paint.js, as opening the paint menu does (it never loads under reduced motion). */
@@ -348,14 +350,25 @@ function init(el: HTMLElement): void {
         setView(zoomAt(view, sliderToZoom(+range.value), box.w / 2, box.h / 2, box.w, box.h)),
     );
 
-    // Scroll moves the view. Ctrl (the browser's zoom), Shift (width) and Alt (nib) keep theirs.
+    // The scroll wheel zooms toward the pointer (R104); a sideways scroll (a trackpad's) moves the
+    // view. Ctrl (the browser's zoom), Shift (width) and Alt (nib) keep theirs.
     boardEl.addEventListener(
         'wheel',
         (e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
-            const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
-            setView(panBy(view, -e.deltaX * k, -e.deltaY * k, box.w, box.h));
+            // Lines (a wheel in Firefox: 3 a notch) and pages, as px.
+            const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? box.h : 1;
+            const [dx, dy] = [e.deltaX * k, e.deltaY * k];
+            if (Math.abs(dx) > Math.abs(dy)) {
+                setView(panBy(view, -dx, 0, box.w, box.h));
+                return;
+            }
+            const z = wheelZoom(view.z, dy);
+            const px = e.clientX - box.left;
+            const py = e.clientY - box.top;
+            // A mouse wheel's notches glide; a trackpad's stream of small steps is smooth already.
+            setView(zoomAt(view, z, px, py, box.w, box.h), Math.abs(dy) >= 50);
         },
         { passive: false },
     );

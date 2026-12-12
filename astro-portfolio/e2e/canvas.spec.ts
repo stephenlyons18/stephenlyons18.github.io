@@ -6,7 +6,7 @@ import { buildShades } from '../src/lib/paint/build';
 // The canvas (R93; its own page, /canvas/, since R99): opened from the paint menu with a dither
 // dissolve, paint a graffiti spot, kept per spot, follows the theme, exports a PNG, and Back returns
 // to the page it came from. The header's Colours and Accessibility menus work here too. Zoom and pan
-// (R100) by keys, scroll, Space or the middle button, the zoom bar and the map, and two fingers.
+// (R100) by keys, the wheel (R104), Space or the middle button, the zoom bar and the map, and two fingers.
 
 test.beforeEach(({ page }) => page.addInitScript(() => sessionStorage.setItem('sl-booted', '1')));
 
@@ -468,7 +468,7 @@ test.describe('mouse', () => {
         expect(results.violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
     });
 
-    test('zoom and pan (R100): keys zoom at the pointer, paint lands under it, scroll, Space and the middle button pan, the map moves the view', async ({
+    test('zoom and pan (R100): keys and the wheel (R104) zoom at the pointer, paint lands under it, Space, the middle button and a sideways scroll pan, the map moves the view', async ({
         page,
     }) => {
         await page.goto('/canvas/');
@@ -501,10 +501,27 @@ test.describe('mouse', () => {
         expect(Math.hypot(at.x - q.x, at.y - q.y)).toBeGreaterThan(60);
         const painted = await boardPainted(page);
 
-        // Scroll moves the view; Shift + scroll doesn't (it's the width).
-        await page.mouse.wheel(0, 120);
-        await expect.poll(async () => (await viewOf(page)).y).toBe(v.y - 120);
+        // The wheel zooms toward the pointer (R104): a notch up and the canvas point under it
+        // stays under it; a notch down undoes it. A sideways scroll moves the view.
+        const r = { x: b.width * 0.7, y: b.height * 0.35 };
+        await page.mouse.move(b.x + r.x, b.y + r.y);
+        const under = { x: (r.x - v.x) / v.z, y: (r.y - v.y) / v.z };
+        await page.mouse.wheel(0, -100);
+        await expect(zoomLabel(page)).toHaveText('240%');
+        let w = await viewOf(page);
+        expect((r.x - w.x) / w.z).toBeCloseTo(under.x, 0);
+        expect((r.y - w.y) / w.z).toBeCloseTo(under.y, 0);
+        await page.mouse.wheel(0, 100);
+        await expect(zoomLabel(page)).toHaveText('200%');
+        w = await viewOf(page);
+        expect(w.x).toBeCloseTo(v.x, 0);
+        expect(w.y).toBeCloseTo(v.y, 0);
+        v = w;
+        await page.mouse.wheel(120, 0);
+        await expect.poll(async () => (await viewOf(page)).x).toBeCloseTo(v.x - 120, 0);
+        expect((await viewOf(page)).z).toBe(2);
         v = await viewOf(page);
+        // Shift + scroll doesn't move or zoom it (it's the width).
         await page.keyboard.down('Shift');
         await page.mouse.wheel(0, 120);
         await page.keyboard.up('Shift');
