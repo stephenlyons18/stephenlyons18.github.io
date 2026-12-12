@@ -33,7 +33,7 @@ hand-offs. The board and PRs are the coordination layer.
   passed, with no bypass. CI skips PRs that touch neither `astro-portfolio/` nor workflows, so for one of those
   run `gh workflow run ci.yml --ref <head-branch>` to put the check on its head commit.
 - `dev`: integration. Default base for normal work.
-- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **Open now: `epic/canvas`** (R92–R101,
+- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **Open now: `epic/canvas`** (R92–R104,
   canvas mode). The last one, `epic/audit` (R81–R90), merged into `dev` in #125. While an epic exists, work-item branches are cut from
   it and PR into it. When the epic is done, it PRs into `dev` as one grouped PR (that's where the user signs off),
   and the branch is deleted after merge. With no epic open, items branch from and PR into `dev`.
@@ -142,7 +142,8 @@ pnpm preview        # serve dist/
   (tilt, draggable art), `accessibility-menu`, `headings` (style/colour switching, both styles fit and pass axe),
   `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
   `resilience` (storage blocked: no errors, nav, menus, terminal and paint still work),
-  `canvas` (open from the menu, paint, kept per spot across reloads, spot/wear/variant, theme and reduced motion
+  `canvas` (open from the menu, paint, kept per spot across reloads, a new colour covering the old and undo leaving
+  nothing behind, build-up shades, spot/wear/variant, theme and reduced motion
   from the header menus, PNG export, Clear, axe, Back returns to the page, zoom/pan by keys, scroll, Space,
   middle button, bar, map and pinch with paint landing under the pointer, touch),
   `budget` (bytes per page by kind vs `e2e/budget.json`, plus LCP/CLS/blocking time on a throttled phone) and
@@ -168,7 +169,10 @@ pnpm preview        # serve dist/
     `src/lib/paint/`; options in `src/data/paint.ts`; the kit and menu are static in `PaintKit.astro`.
     Undo (R98): the surface journals each cell a step (a stroke and its drips, or a Clear) first changes,
     and undo/redo swap those back (`src/lib/paint/undo.ts`). Anything that changes paint cells must go
-    through `Surface` methods, or undo won't see it.
+    through `Surface` methods, or undo won't see it. A run still going when a new stroke is kept paints
+    into that stroke (R102), so each cell's journal stays in time order. A cell is redrawn when its dots,
+    colours or shades change (`Chunk.shown`); add any new per-cell visual to that key. Paint builds up
+    (R103): each cell's `build` picks one of three shades of its colour (`src/lib/paint/build.ts`).
   - The canvas (R93) is its own page since R99, `src/pages/canvas.astro`, which the menu's **Open canvas**
     links to. It links `canvas.css` and runs `canvas.js` parser-blocking after its markup, so the spot is drawn
     before first paint (`<link rel="expect" blocking="render">`); a cross-document view transition typed

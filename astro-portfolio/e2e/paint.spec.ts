@@ -244,9 +244,11 @@ test.describe('mouse', () => {
                     const x0 = Math.round(((350 - r.left) / r.width) * cv.width);
                     const x1 = Math.round(((550 - r.left) / r.width) * cv.width);
                     const d = cv.getContext('2d')!.getImageData(x0, y - 2, x1 - x0, 4).data;
+                    // By hue: paint builds up (R103), so a coat is any shade of its colour.
                     for (let i = 0; i < d.length; i += 4) {
-                        if (d[i]! > 200 && d[i + 2]! < 50) out.red++;
-                        if (d[i + 2]! > 200 && d[i]! < 50) out.blue++;
+                        const [r, g, b] = [d[i]!, d[i + 1]!, d[i + 2]!];
+                        if (r > 150 && r > g + 80 && r > b + 80) out.red++;
+                        if (b > 150 && b > r + 80 && b > g + 80) out.blue++;
                     }
                 }
                 return out;
