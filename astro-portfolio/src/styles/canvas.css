@@ -17,30 +17,30 @@
     --sun-haze: var(--title-x2);
 }
 
-html.canvas-open {
+/* The canvas page (R99): the board fills the screen under the site's header, and nothing scrolls. */
+:root:has(.canvas-page) {
     overflow: hidden;
 }
-
-.canvas {
+.canvas-page {
     position: fixed;
-    inset: 0;
-    width: 100%;
-    max-width: none;
-    height: 100dvh;
-    max-height: none;
-    margin: 0;
-    padding: 0;
+    top: calc(var(--header-h) + env(safe-area-inset-top, 0px));
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1;
+}
+.canvas {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
     overflow: hidden;
     color: var(--text-primary);
     background: var(--bg-primary);
-    border: 0;
 }
-.canvas[open] {
-    display: flex;
-    flex-direction: column;
-}
-.canvas::backdrop {
-    background: var(--bg-primary);
+/* The page's own paint kit has nothing to do here: the bar has Undo and Paint. */
+.canvas-page ~ .paint-kit {
+    display: none;
 }
 
 .canvas__bar {
@@ -57,9 +57,11 @@ html.canvas-open {
     margin: 0 auto 0 0;
     font-family: var(--font-display);
     font-size: 0.75rem;
+    font-weight: normal;
+    line-height: 1.2;
     color: var(--ui-2);
 }
-.canvas__bar button {
+.canvas__bar :is(button, a) {
     min-width: 44px;
     min-height: 44px;
     padding: 0 0.9rem;
@@ -71,8 +73,8 @@ html.canvas-open {
     border-radius: var(--radius);
     cursor: pointer;
 }
-.canvas__bar button:hover,
-.canvas__bar button:focus-visible {
+.canvas__bar :is(button, a):hover,
+.canvas__bar :is(button, a):focus-visible {
     color: var(--ui);
     border-color: var(--ui);
 }
@@ -98,7 +100,10 @@ html.canvas-open {
     background: var(--ui-2);
 }
 .canvas__bar .canvas__close {
+    display: inline-grid;
+    place-items: center;
     padding: 0;
+    text-decoration: none;
     font-family: var(--font-body);
     font-size: 1.1rem;
 }
@@ -153,16 +158,54 @@ html.canvas-open {
     opacity: 1;
 }
 
-/* Popovers in the canvas hang under its bar, top right, not over the page's corner kit. */
-.canvas .paint-menu {
-    top: calc(var(--canvas-bar-h, 62px) + 8px);
+/* Popovers on the canvas page hang under its bar, top right (canvas.ts measures the bar). */
+.canvas .paint-menu,
+.canvas-page ~ .paint-menu {
+    top: calc(var(--canvas-bar-bottom, 130px) + 8px);
     bottom: auto;
     right: max(12px, env(safe-area-inset-right, 0px));
-    max-height: calc(100dvh - var(--canvas-bar-h, 62px) - 24px);
+    max-height: calc(100dvh - var(--canvas-bar-bottom, 130px) - 24px);
 }
-/* In the canvas, "Paint on the page" and "Open canvas" have nothing to do. */
-.canvas .paint-menu > .paint-menu__list:first-of-type,
-.canvas .paint-menu__foot:has([data-paint-canvas]) {
+/* Here, "Paint on the page" and "Open canvas" have nothing to do. */
+.canvas-page ~ .paint-menu > .paint-menu__list:first-of-type,
+.canvas-page ~ .paint-menu .paint-menu__foot:has([data-paint-canvas]) {
+    display: none;
+}
+
+/* Reduced motion means no paint: the spot still shows and exports, and this says how to paint. */
+.canvas__off {
+    display: none;
+}
+html[data-reduce-motion] .canvas__off,
+.canvas__off--noscript {
+    position: absolute;
+    top: calc(var(--canvas-bar-bottom, 130px) - var(--header-h) + 12px);
+    left: 50%;
+    z-index: 3;
+    display: block;
+    width: min(32rem, calc(100% - 24px));
+    margin: 0;
+    padding: 0.75rem 1rem;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    background: var(--bg-card);
+    border: 2px solid var(--ui-2);
+    box-shadow: 3px 3px 0 var(--title-x2);
+    transform: translateX(-50%);
+}
+.canvas__off p {
+    margin: 0;
+}
+.canvas__off button {
+    padding: 0.1rem 0.4rem;
+    font: inherit;
+    color: var(--ui);
+    background: none;
+    border: 1px solid var(--ui);
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+html[data-reduce-motion] :is(.canvas__undo, .canvas__paint) {
     display: none;
 }
 

@@ -322,7 +322,8 @@ let plans: Plan[] = [];
 let width = root.clientWidth;
 
 async function start() {
-    if (!POOL_URL) return;
+    // The canvas page (R99) covers the whole wall: no pieces, and no pool to fetch.
+    if (!POOL_URL || document.querySelector('.canvas-page')) return;
     try {
         pool = await (await fetch(POOL_URL)).json();
     } catch {

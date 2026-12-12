@@ -105,12 +105,11 @@ const icon = (id: (typeof CAPS)[number]['id']) => cellsToSvg(capIconCells(id), I
         </li>
     </ul>
 
-    {/* Canvas mode (R93): canvas.js, loaded on first use by paint.ts. */}
+    {/* The canvas (R93): its own page since R99, with a dither dissolve on the way in. */}
     <div class="paint-menu__foot">
-        {/* Enabled by paint.ts once it can open the canvas (it loads when this menu opens). */}
-        <button type="button" data-paint-canvas disabled>
+        <a href="/canvas/" class="paint-menu__link" data-paint-canvas>
             Open canvas
-        </button>
+        </a>
         <span class="paint-group__hint">Paint a wall, a train or a gate, then export it.</span>
     </div>
 

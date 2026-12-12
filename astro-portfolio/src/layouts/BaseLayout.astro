@@ -18,6 +18,8 @@ interface Props {
     fixedFooter?: boolean;
     fullFooter?: boolean;
     showHeader?: boolean;
+    /** The canvas page (R99) is the whole screen: no footer under it. */
+    showFooter?: boolean;
     /** Set to false on pages with no scrollable content (e.g. 404) to avoid
      *  loading the React + Motion bundle unnecessarily. Defaults to true. */
     showScrollProgress?: boolean;
@@ -30,6 +32,7 @@ const {
     fixedFooter = false,
     fullFooter = true,
     showHeader = true,
+    showFooter = true,
     showScrollProgress = true,
 } = Astro.props;
 
@@ -105,6 +108,8 @@ const CF_ANALYTICS =
              to the defaults.
              Reduced motion is on when the OS asks for it, or when the user turned it on here. */}
         <script is:inline set:html={prePaintScript()} />
+        {/* A page's own head content (the canvas page's stylesheet and transition, R99). */}
+        <slot name="head" />
         <title>{title}</title>
         <link
             rel="icon"
@@ -128,7 +133,7 @@ const CF_ANALYTICS =
 
         <slot />
 
-        <Footer fixed={fixedFooter} full={fullFooter} />
+        {showFooter && <Footer fixed={fixedFooter} full={fullFooter} />}
 
         {/* Spray paint (R53): the corner button and its menu; paint.js does the painting. */}
         <PaintKit />

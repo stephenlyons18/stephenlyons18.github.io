@@ -1,7 +1,7 @@
 import type { Texture } from '../lib/paint/surface';
 
 /**
- * What paint.ts exposes on `window.slPaint`, and canvas.ts on `window.slCanvas` (R93). Types only:
+ * What paint.ts exposes on `window.slPaint` (R93). Types only:
  * site.ts and canvas.ts call these, so importing this file adds no bytes to a bundle.
  */
 export interface BoardOpts {
@@ -30,8 +30,4 @@ export interface PaintApi {
     clear(): void;
     /** Undo the last step of whatever is being painted (R98). */
     undo(): void;
-}
-
-export interface CanvasApi {
-    open(): void;
 }
