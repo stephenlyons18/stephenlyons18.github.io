@@ -143,7 +143,8 @@ pnpm preview        # serve dist/
   `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
   `resilience` (storage blocked: no errors, nav, menus, terminal and paint still work),
   `canvas` (open from the menu, paint, kept per spot across reloads, spot/wear/variant, theme and reduced motion
-  from the header menus, PNG export, Clear, axe, Back returns to the page, touch),
+  from the header menus, PNG export, Clear, axe, Back returns to the page, zoom/pan by keys, scroll, Space,
+  middle button, bar, map and pinch with paint landing under the pointer, touch),
   `budget` (bytes per page by kind vs `e2e/budget.json`, plus LCP/CLS/blocking time on a throttled phone) and
   `perf` (scroll frame timing, composited layers at rest).
   - The last two run after the functional tests, in the `budget-*` and then `perf-*` projects, so they measure
@@ -177,7 +178,10 @@ pnpm preview        # serve dist/
     (types in `src/scripts/paintApi.ts`, type-only, so `site.js` gains no bytes), keeping each spot's paint in
     localStorage (`sl-canvas-art:<spot>`, gzipped by `src/lib/paint/pack.ts`). Canvas styles live in
     `src/styles/canvas.css`, not `global.css`, so pages don't carry them. Wall pieces skip the canvas page
-    (no pool fetched), and `ART_PAGES` in `e2e/pages.ts` leaves it out of the title-art and wall checks. Spots are drawn by `src/lib/canvas/` (below).
+    (no pool fetched), and `ART_PAGES` in `e2e/pages.ts` leaves it out of the title-art and wall checks.
+    Zoom and pan (R100) are one transform on `.canvas__view` (maths in `src/lib/canvas/view.ts`), which holds
+    the spot and the paint: paint.ts maps the pointer back through `BoardOpts.view()` and measures the
+    layout box (`offsetWidth`), so cells never change with the zoom. Spots are drawn by `src/lib/canvas/` (below).
   - It loads `fx.js` (Motion's `motion/mini` + `spring`: card tilt, draggable art, touch focus) on idle,
     only on pages with something to animate and never under reduced motion. Animation code goes in `fx.ts`
     or CSS, compositor-only (transform/opacity), and stops under `data-reduce-motion`.

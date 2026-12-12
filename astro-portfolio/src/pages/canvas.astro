@@ -85,7 +85,47 @@ const enter = `(function(){var h=document.documentElement;h.classList.add('canva
                 </a>
             </div>
             <div class="canvas__board" role="img" aria-label="Your canvas" data-canvas-board>
-                <canvas class="canvas__bg" aria-hidden="true"></canvas>
+                {/* Zoom and pan (R100) transform this; paint goes in it too. */}
+                <div class="canvas__view" data-canvas-view>
+                    <canvas class="canvas__bg" aria-hidden="true"></canvas>
+                </div>
+            </div>
+            <div class="canvas__zoom">
+                {/* The whole canvas, small, with the part on screen framed: drag to move around. */}
+                <div class="canvas__map" aria-hidden="true" data-canvas-map hidden>
+                    <canvas></canvas>
+                    <span class="canvas__frame"></span>
+                </div>
+                <div class="canvas__zoombar" role="group" aria-label="Zoom">
+                    <button
+                        type="button"
+                        data-canvas-zoom="-1"
+                        aria-label="Zoom out"
+                        title="Zoom out (−)"
+                    >
+                        −
+                    </button>
+                    <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value="0"
+                        aria-label="Zoom"
+                        data-canvas-zoom-range
+                    />
+                    <button
+                        type="button"
+                        data-canvas-zoom="1"
+                        aria-label="Zoom in"
+                        title="Zoom in (+)"
+                    >
+                        +
+                    </button>
+                    <button type="button" data-canvas-fit title="Fit the canvas to the screen (0)">
+                        <span data-canvas-zoom-label>100%</span>
+                    </button>
+                </div>
             </div>
             <p class="canvas__status" role="status" aria-live="polite" data-canvas-status></p>
             <div class="canvas__off">

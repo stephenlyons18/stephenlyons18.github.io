@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 
 // The canvas (R93; its own page, /canvas/, since R99): opened from the paint menu with a dither
 // dissolve, paint a graffiti spot, kept per spot, follows the theme, exports a PNG, and Back returns
-// to the page it came from. The header's Colours and Accessibility menus work here too.
+// to the page it came from. The header's Colours and Accessibility menus work here too. Zoom and pan
+// (R100) by keys, scroll, Space or the middle button, the zoom bar and the map, and two fingers.
 
 test.beforeEach(({ page }) => page.addInitScript(() => sessionStorage.setItem('sl-booted', '1')));
 
@@ -76,6 +77,40 @@ async function drag(page: Page, from: [number, number], to: [number, number], st
 
 const kept = (page: Page, spot: string) =>
     page.evaluate((k) => localStorage.getItem(k)?.length ?? 0, `sl-canvas-art:${spot}`);
+
+/** The view's transform (R100): where the canvas's top left sits on the board, and its zoom. */
+const viewOf = (page: Page) =>
+    page.locator('.canvas__view').evaluate((el) => {
+        const m = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(
+            el.style.transform,
+        );
+        return m ? { x: +m[1]!, y: +m[2]!, z: +m[3]! } : { x: 0, y: 0, z: 1 };
+    });
+
+/** Where the paint is on the canvas (canvas px at zoom 1): the middle of its painted pixels. */
+const paintCentre = (page: Page) =>
+    page.evaluate(() => {
+        let sx = 0;
+        let sy = 0;
+        let n = 0;
+        for (const cv of document.querySelectorAll<HTMLCanvasElement>(
+            '.canvas .paint-layer canvas',
+        )) {
+            const kx = parseFloat(cv.style.width) / cv.width;
+            const ky = parseFloat(cv.style.height) / cv.height;
+            const top = parseFloat(cv.style.top);
+            const d = cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height).data;
+            for (let i = 0; i < cv.width * cv.height; i++)
+                if (d[i * 4 + 3]) {
+                    sx += (i % cv.width) * kx;
+                    sy += top + Math.floor(i / cv.width) * ky;
+                    n++;
+                }
+        }
+        return n ? { x: sx / n, y: sy / n } : null;
+    });
+
+const zoomLabel = (page: Page) => page.locator('[data-canvas-zoom-label]');
 
 test.describe('mouse', () => {
     test.skip(({ isMobile }) => isMobile, 'mouse devices');
@@ -255,6 +290,101 @@ test.describe('mouse', () => {
             .analyze();
         expect(results.violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
     });
+
+    test('zoom and pan (R100): keys zoom at the pointer, paint lands under it, scroll, Space and the middle button pan, the map moves the view', async ({
+        page,
+    }) => {
+        await page.goto('/canvas/');
+        await ready(page);
+        const map = page.locator('[data-canvas-map]');
+        await expect(zoomLabel(page)).toHaveText('100%');
+        await expect(map).toBeHidden();
+        const b = (await page.locator('.canvas__board').boundingBox())!;
+
+        // + twice at a point: 200%, and the canvas point under the pointer stays under it.
+        const p = { x: b.width * 0.3, y: b.height * 0.4 };
+        await page.mouse.move(b.x + p.x, b.y + p.y);
+        await page.keyboard.press('+');
+        await page.keyboard.press('=');
+        await expect(zoomLabel(page)).toHaveText('200%');
+        await expect(map).toBeVisible();
+        let v = await viewOf(page);
+        expect(v.z).toBe(2);
+        expect((p.x - v.x) / v.z).toBeCloseTo(p.x, 0);
+        expect((p.y - v.y) / v.z).toBeCloseTo(p.y, 0);
+
+        // Paint lands under the pointer at any zoom.
+        const q = { x: b.width * 0.6, y: b.height * 0.6 };
+        await drag(page, [b.x + q.x - 40, b.y + q.y], [b.x + q.x + 40, b.y + q.y]);
+        await page.waitForTimeout(400);
+        const at = (await paintCentre(page))!;
+        expect(Math.abs(at.x - (q.x - v.x) / v.z)).toBeLessThan(14);
+        expect(Math.abs(at.y - (q.y - v.y) / v.z)).toBeLessThan(14);
+        // (Not where it would be without the zoom.)
+        expect(Math.hypot(at.x - q.x, at.y - q.y)).toBeGreaterThan(60);
+        const painted = await boardPainted(page);
+
+        // Scroll moves the view; Shift + scroll doesn't (it's the width).
+        await page.mouse.wheel(0, 120);
+        await expect.poll(async () => (await viewOf(page)).y).toBe(v.y - 120);
+        v = await viewOf(page);
+        await page.keyboard.down('Shift');
+        await page.mouse.wheel(0, 120);
+        await page.keyboard.up('Shift');
+        await page.waitForTimeout(200);
+        expect(await viewOf(page)).toEqual(v);
+
+        // Space + drag moves the view and paints nothing; so does the middle button.
+        await page.keyboard.down('Space');
+        await page.mouse.move(b.x + 400, b.y + 200);
+        await page.mouse.down();
+        await page.mouse.move(b.x + 300, b.y + 150, { steps: 5 });
+        await page.mouse.up();
+        await page.keyboard.up('Space');
+        await expect.poll(async () => (await viewOf(page)).x).toBe(v.x - 100);
+        expect((await viewOf(page)).y).toBe(v.y - 50);
+        v = await viewOf(page);
+        await page.mouse.move(b.x + 300, b.y + 150);
+        await page.mouse.down({ button: 'middle' });
+        await page.mouse.move(b.x + 350, b.y + 190, { steps: 5 });
+        await page.mouse.up({ button: 'middle' });
+        await expect.poll(async () => (await viewOf(page)).x).toBe(v.x + 50);
+        await page.waitForTimeout(300);
+        expect(await boardPainted(page)).toBe(painted);
+
+        // The map: a press centres the view there (its middle: the canvas's middle).
+        const mb = (await map.locator('canvas').boundingBox())!;
+        await page.mouse.click(mb.x + mb.width / 2, mb.y + mb.height / 2);
+        // (The view shows on the next frame.)
+        const centre = async () => {
+            const w = await viewOf(page);
+            return Math.hypot(
+                (b.width / 2 - w.x) / w.z - b.width / 2,
+                (b.height / 2 - w.y) / w.z - b.height / 2,
+            );
+        };
+        await expect.poll(centre).toBeLessThan(6);
+
+        // The bar: + and − step, the slider goes all the way, Fit fits; 0 fits too.
+        await page.locator('[data-canvas-zoom="1"]').click();
+        await expect(zoomLabel(page)).toHaveText('300%');
+        await page.locator('[data-canvas-zoom="-1"]').click();
+        await expect(zoomLabel(page)).toHaveText('200%');
+        await page.locator('[data-canvas-zoom-range]').fill('100');
+        await expect(zoomLabel(page)).toHaveText('800%');
+        const results = await new AxeBuilder({ page })
+            .include('.canvas')
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+            .analyze();
+        expect(results.violations.map((x) => `${x.id}: ${x.nodes[0]?.target}`)).toEqual([]);
+        await page.locator('[data-canvas-fit]').click();
+        await expect(zoomLabel(page)).toHaveText('100%');
+        await expect(map).toBeHidden();
+        expect(await viewOf(page)).toEqual({ x: 0, y: 0, z: 1 });
+        await page.keyboard.press('+');
+        await page.keyboard.press('0');
+        await expect(zoomLabel(page)).toHaveText('100%');
+    });
 });
 
 test.describe('touch', () => {
@@ -290,6 +420,83 @@ test.describe('touch', () => {
         await page.locator('[data-canvas-back]').tap();
         await expect(page).toHaveURL(/\/contact\/$/);
     });
+
+    test('zoom (R100): two fingers pinch and pan, one still sprays, the pinch leaves no dab; the bar and map by tap', async ({
+        page,
+    }) => {
+        await page.goto('/canvas/');
+        await ready(page);
+        await page.waitForTimeout(800);
+        const cdp = await page.context().newCDPSession(page);
+        const touch = (type: string, pts: [number, number][]) =>
+            cdp.send('Input.dispatchTouchEvent', {
+                type: type as 'touchStart',
+                touchPoints: pts.map(([x, y], id) => ({ x, y, id })),
+            });
+        const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+        const b = (await page.locator('.canvas__board').boundingBox())!;
+        const cx = b.x + b.width / 2;
+        const cy = b.y + b.height / 2;
+
+        // One finger sprays.
+        await touch('touchStart', [[cx - 100, cy + 60]]);
+        for (let k = 1; k <= 16; k++) {
+            await touch('touchMove', [[cx - 100 + k * 12, cy + 60]]);
+            await frame();
+        }
+        await touch('touchEnd', []);
+        await expect.poll(() => boardPainted(page)).toBeGreaterThan(100);
+
+        // Two fingers spread: zoom, about the point between them.
+        await touch('touchStart', [
+            [cx - 30, cy],
+            [cx + 30, cy],
+        ]);
+        for (let k = 1; k <= 12; k++) {
+            await touch('touchMove', [
+                [cx - 30 - k * 6, cy],
+                [cx + 30 + k * 6, cy],
+            ]);
+            await frame();
+        }
+        await touch('touchEnd', []);
+        let v = await viewOf(page);
+        expect(v.z).toBeGreaterThan(2.5);
+        expect((cx - b.x - v.x) / v.z).toBeCloseTo(cx - b.x, -1);
+        await expect(page.locator('[data-canvas-map]')).toBeVisible();
+
+        // Two fingers together: pan.
+        await touch('touchStart', [
+            [cx - 40, cy],
+            [cx + 40, cy],
+        ]);
+        for (let k = 1; k <= 8; k++) {
+            await touch('touchMove', [
+                [cx - 40 + k * 5, cy + k * 5],
+                [cx + 40 + k * 5, cy + k * 5],
+            ]);
+            await frame();
+        }
+        await touch('touchEnd', []);
+        const moved = await viewOf(page);
+        expect(moved.x - v.x).toBeCloseTo(40, 0);
+        expect(moved.y - v.y).toBeCloseTo(40, 0);
+        expect(moved.z).toBeCloseTo(v.z, 5);
+        v = moved;
+
+        // The pinches left no paint of their own: one undo takes the only stroke away.
+        await page.waitForTimeout(800);
+        await page.locator('.canvas__bar [data-paint-undo]').tap();
+        await expect.poll(() => boardPainted(page)).toBe(0);
+        await expect(page.locator('.canvas__bar [data-paint-undo]')).toBeDisabled();
+
+        // The bar by tap.
+        await page.locator('[data-canvas-fit]').tap();
+        await expect(zoomLabel(page)).toHaveText('100%');
+        await page.locator('[data-canvas-zoom="1"]').tap();
+        await expect(zoomLabel(page)).toHaveText('150%');
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+    });
 });
 
 test.describe('reduced motion', () => {
@@ -309,5 +516,16 @@ test.describe('reduced motion', () => {
             page.locator('[data-canvas-export]').click(),
         ]);
         expect(dl.suggestedFilename()).toMatch(/\.png$/);
+
+        // Zoom still works (it's a view, not motion), and with no paint a drag moves the view.
+        const b = (await page.locator('.canvas__board').boundingBox())!;
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await page.keyboard.press('+');
+        await expect(zoomLabel(page)).toHaveText('150%');
+        const v = await viewOf(page);
+        await page.mouse.down();
+        await page.mouse.move(b.x + b.width / 2 - 60, b.y + b.height / 2, { steps: 4 });
+        await page.mouse.up();
+        await expect.poll(async () => (await viewOf(page)).x).toBe(v.x - 60);
     });
 });

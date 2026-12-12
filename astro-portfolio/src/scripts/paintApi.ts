@@ -16,6 +16,11 @@ export interface BoardOpts {
     onGrid(cols: number, rows: number, cell: number): void;
     /** A message for the visitor (the page's toast is under the canvas). */
     onStatus(msg: string): void;
+    /**
+     * The board's view (R100): where its top left is on screen (client px) and its zoom. `el` is
+     * transformed by it; paint maps the pointer back through it, so paint lands under the pointer.
+     */
+    view?(): { x: number; y: number; z: number };
 }
 
 export interface PaintApi {
@@ -30,4 +35,6 @@ export interface PaintApi {
     clear(): void;
     /** Undo the last step of whatever is being painted (R98). */
     undo(): void;
+    /** The board's view changed (R100): the ring follows the zoom. */
+    viewChanged(): void;
 }

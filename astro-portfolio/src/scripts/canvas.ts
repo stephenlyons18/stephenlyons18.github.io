@@ -12,6 +12,10 @@
    - Export: the spot and the paint as a crisp PNG (nearest-neighbour), downloaded.
    - Under reduced motion there's no paint: the spot still shows and exports, and the page says
      how to turn painting back on (canvas.css).
+   - Zoom and pan (R100): one transform on the view (src/lib/canvas/view.ts), never the cells.
+     + and − zoom toward the pointer, 0 fits; scroll, Space + drag or the middle button move the
+     view; the zoom bar and the map do both by hand. On touch, one finger sprays and two pinch.
+     Ctrl + scroll (the browser's zoom), Shift + scroll (width) and Alt + scroll (nib) are left alone.
    ============================================================ */
 
 import {
@@ -24,6 +28,20 @@ import {
     type WearId,
 } from '../data/canvas';
 import { makeSurface, surfaceDots, surfacePalette, type SurfaceMap } from '../lib/canvas/surfaces';
+import {
+    FIT,
+    centerOn,
+    clampView,
+    panBy,
+    pinch,
+    sliderToZoom,
+    stepZoom,
+    visible,
+    zoomAt,
+    zoomLabel,
+    zoomToSlider,
+    type View,
+} from '../lib/canvas/view';
 import { cellPx } from '../lib/paint/surface';
 import { cssToHex, hexToPixel } from '../lib/paint/spray';
 import { readStore, writeStore } from './storage';
@@ -51,6 +69,13 @@ function init(el: HTMLElement): void {
     const spotLabel = $<HTMLElement>('[data-canvas-spot-label]');
     const spotDesc = $<HTMLElement>('[data-canvas-spot-desc]');
     const spotsMenu = $<HTMLElement>('#canvas-spots');
+    const viewEl = $<HTMLElement>('[data-canvas-view]');
+    const mapEl = $<HTMLElement>('[data-canvas-map]');
+    const mapCv = mapEl.querySelector('canvas')!;
+    const frame = mapEl.querySelector<HTMLElement>('.canvas__frame')!;
+    const range = $<HTMLInputElement>('[data-canvas-zoom-range]');
+    const zoomText = $<HTMLElement>('[data-canvas-zoom-label]');
+    const fitBtn = $<HTMLButtonElement>('[data-canvas-fit]');
 
     /** One radio option, built from data with textContent. */
     function option(name: string, value: string, label: string, extra?: Node): HTMLLabelElement {
@@ -136,6 +161,7 @@ function init(el: HTMLElement): void {
         });
         bg.style.width = `${cols * cell}px`;
         bg.style.height = `${rows * cell}px`;
+        drawMap();
     }
 
     function drawThumbs(): void {
@@ -171,7 +197,9 @@ function init(el: HTMLElement): void {
         const first = !attached;
         attached = true;
         window.slPaint.board({
-            el: boardEl,
+            el: viewEl,
+            // Where the view puts the canvas on screen, for paint to land under the pointer.
+            view: () => ({ x: box.left + view.x, y: box.top + view.y, z: view.z }),
             key: CANVAS_ART_KEY + settings.surface,
             keep: settings.keep,
             onKeep: (keep) => {
@@ -184,8 +212,8 @@ function init(el: HTMLElement): void {
         if (first)
             say(
                 matchMedia('(pointer: coarse)').matches
-                    ? 'One finger sprays. Your canvas is kept until you clear it.'
-                    : 'Drag to spray, [ and ] for width, Ctrl+Z to undo. Your canvas is kept until you clear it.',
+                    ? 'One finger sprays; pinch with two to zoom and move. Your canvas is kept until you clear it.'
+                    : 'Drag to spray. + and − zoom, scroll or Space + drag moves, Ctrl+Z undoes. Your canvas is kept until you clear it.',
             );
     }
     /** Ask site.js for paint.js, as opening the paint menu does (it never loads under reduced motion). */
@@ -214,8 +242,247 @@ function init(el: HTMLElement): void {
     ).observe(bar);
     // Before paint is attached (or under reduced motion, without it) the spot follows the board's size.
     new ResizeObserver(() => {
+        measureBox();
         if (!attached) setGrid(measure());
     }).observe(boardEl);
+
+    // ── Zoom and pan (R100) ──────────────────────────────────────────────────────────────────
+    let view: View = FIT;
+    /** The board on screen: measured on resize, never in a pointer handler. */
+    let box = { left: 0, top: 0, w: 1, h: 1 };
+    /** The map's size (CSS px) and the last pointer over the board (client px), for + and −. */
+    let mapW = 1;
+    let pointerAt: [number, number] | null = null;
+    let queued = false;
+    let easeTimer = 0;
+
+    function measureBox(): void {
+        const r = boardEl.getBoundingClientRect();
+        box = { left: r.left, top: r.top, w: r.width || 1, h: r.height || 1 };
+        // The map keeps the board's shape, its longer side this long.
+        const most = matchMedia('(max-width: 720px)').matches ? 120 : 168;
+        mapW = Math.round(most * Math.min(1, box.w / box.h));
+        const mapH = Math.round(most * Math.min(1, box.h / box.w));
+        const dpr = window.devicePixelRatio || 1;
+        mapCv.width = Math.round(mapW * dpr);
+        mapCv.height = Math.round(mapH * dpr);
+        mapCv.style.width = `${mapW}px`;
+        mapCv.style.height = `${mapH}px`;
+        setView(view);
+        drawMap();
+    }
+
+    /** A new view (clamped), shown next frame; `ease` glides there (buttons and keys). */
+    function setView(v: View, ease = false): void {
+        view = clampView(v, box.w, box.h);
+        if (ease && !motionOff()) {
+            viewEl.classList.add('is-easing');
+            clearTimeout(easeTimer);
+            easeTimer = window.setTimeout(() => viewEl.classList.remove('is-easing'), 220);
+        }
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(showView);
+    }
+    function showView(): void {
+        queued = false;
+        viewEl.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.z})`;
+        const zoomed = view.z > 1.001;
+        const label = zoomLabel(view.z);
+        el.classList.toggle('is-zoomed', zoomed);
+        range.value = String(Math.round(zoomToSlider(view.z)));
+        range.setAttribute('aria-valuetext', label);
+        zoomText.textContent = label;
+        fitBtn.setAttribute('aria-label', `${label}: fit the canvas to the screen`);
+        if (mapEl.hidden === zoomed) {
+            mapEl.hidden = !zoomed;
+            drawMap();
+        }
+        // The map's frame: the part of the canvas on screen.
+        const r = visible(view, box.w, box.h);
+        const k = mapW / box.w;
+        frame.style.transform = `translate(${r.x * k}px,${r.y * k}px)`;
+        frame.style.width = `${r.w * k}px`;
+        frame.style.height = `${r.h * k}px`;
+        window.slPaint?.viewChanged();
+    }
+
+    /** The map: the spot and its paint, small. Redrawn when they change, not as the view moves. */
+    function drawMap(): void {
+        if (mapEl.hidden || !grid.cols) return;
+        const ctx = mapCv.getContext('2d')!;
+        const k = mapCv.width / box.w;
+        ctx.clearRect(0, 0, mapCv.width, mapCv.height);
+        ctx.drawImage(bg, 0, 0, grid.cols * grid.cell * k, grid.rows * grid.cell * k);
+        for (const cv of viewEl.querySelectorAll<HTMLCanvasElement>('.paint-layer canvas'))
+            ctx.drawImage(
+                cv,
+                0,
+                parseFloat(cv.style.top) * k,
+                parseFloat(cv.style.width) * k,
+                parseFloat(cv.style.height) * k,
+            );
+    }
+    // After paint changes (a stroke and its drips, undo, clear), soon and once runs have run.
+    let mapTimers: number[] = [];
+    function mapSoon(): void {
+        if (mapEl.hidden) return;
+        for (const t of mapTimers) clearTimeout(t);
+        mapTimers = [150, 1600].map((ms) => window.setTimeout(drawMap, ms));
+    }
+    for (const type of ['pointerup', 'keyup', 'click'])
+        document.addEventListener(type, mapSoon, { passive: true });
+
+    /** Zoom one stop, toward the pointer if it's over the board, else the middle. */
+    function zoomStep(dir: 1 | -1, atPointer: boolean): void {
+        const [px, py] =
+            atPointer && pointerAt
+                ? [pointerAt[0] - box.left, pointerAt[1] - box.top]
+                : [box.w / 2, box.h / 2];
+        setView(zoomAt(view, stepZoom(view.z, dir), px, py, box.w, box.h), true);
+    }
+    for (const b of el.querySelectorAll<HTMLButtonElement>('[data-canvas-zoom]'))
+        b.addEventListener('click', () => zoomStep(b.dataset.canvasZoom === '1' ? 1 : -1, false));
+    fitBtn.addEventListener('click', () => setView(FIT, true));
+    range.addEventListener('input', () =>
+        setView(zoomAt(view, sliderToZoom(+range.value), box.w / 2, box.h / 2, box.w, box.h)),
+    );
+
+    // Scroll moves the view. Ctrl (the browser's zoom), Shift (width) and Alt (nib) keep theirs.
+    boardEl.addEventListener(
+        'wheel',
+        (e) => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
+            setView(panBy(view, -e.deltaX * k, -e.deltaY * k, box.w, box.h));
+        },
+        { passive: false },
+    );
+
+    // Keys: + and − zoom toward the pointer, 0 fits, arrows move, Space + drag moves.
+    const typing = (t: EventTarget | null) =>
+        t instanceof Element && !!t.closest('input, textarea, select, [contenteditable]');
+    const onBoard = (t: EventTarget | null) => t === document.body || boardEl.contains(t as Node);
+    let space = false;
+    const grab = (v: boolean) => {
+        space = v;
+        root.classList.toggle('canvas-grab', v);
+    };
+    document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+        if (document.querySelector('.terminal-overlay.active')) return;
+        const k = e.key;
+        if (k === '+' || k === '=') zoomStep(1, true);
+        else if (k === '-' || k === '_') zoomStep(-1, true);
+        else if (k === '0') setView(FIT, true);
+        else if (k.startsWith('Arrow') && onBoard(e.target) && view.z > 1.001) {
+            const step = Math.round(box.w * 0.15);
+            const dx = k === 'ArrowLeft' ? step : k === 'ArrowRight' ? -step : 0;
+            const dy = k === 'ArrowUp' ? step : k === 'ArrowDown' ? -step : 0;
+            setView(panBy(view, dx, dy, box.w, box.h), true);
+        } else if (k === ' ' && onBoard(e.target)) {
+            if (!e.repeat) grab(true);
+        } else return;
+        e.preventDefault();
+    });
+    document.addEventListener('keyup', (e) => {
+        if (e.key === ' ') grab(false);
+    });
+    addEventListener('blur', () => grab(false));
+
+    // Dragging the view: Space + drag, the middle button, or (with no paint) any drag. Two fingers
+    // pinch: zoom with their spread, move with their middle. paint.ts takes everything else.
+    let drag: { id: number; x: number; y: number } | null = null;
+    const touches = new Map<number, [number, number]>();
+    let pinchFrom: { view: View; at: { cx: number; cy: number; d: number } } | null = null;
+    const spread = () => {
+        const [[ax, ay], [bx, by]] = [...touches.values()] as [[number, number], [number, number]];
+        return {
+            cx: (ax + bx) / 2 - box.left,
+            cy: (ay + by) / 2 - box.top,
+            d: Math.hypot(ax - bx, ay - by),
+        };
+    };
+    function startDrag(e: PointerEvent): void {
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        boardEl.setPointerCapture(e.pointerId);
+        el.classList.add('is-grabbing');
+    }
+    boardEl.addEventListener(
+        'pointerdown',
+        (e) => {
+            if (e.pointerType === 'touch') {
+                touches.set(e.pointerId, [e.clientX, e.clientY]);
+                if (touches.size === 2) {
+                    pinchFrom = { view, at: spread() };
+                    drag = null;
+                } else if (touches.size === 1 && !attached) startDrag(e);
+                return;
+            }
+            const middle = e.pointerType === 'mouse' && e.button === 1;
+            if (!space && !middle && (attached || e.button !== 0)) return;
+            // Not paint: paint.ts never sees this pointer.
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            startDrag(e);
+        },
+        { capture: true },
+    );
+    boardEl.addEventListener(
+        'pointermove',
+        (e) => {
+            pointerAt = [e.clientX, e.clientY];
+            if (touches.has(e.pointerId)) {
+                touches.set(e.pointerId, [e.clientX, e.clientY]);
+                if (pinchFrom && touches.size === 2)
+                    return setView(pinch(pinchFrom.view, pinchFrom.at, spread(), box.w, box.h));
+            }
+            if (drag?.id !== e.pointerId) return;
+            setView(panBy(view, e.clientX - drag.x, e.clientY - drag.y, box.w, box.h));
+            drag.x = e.clientX;
+            drag.y = e.clientY;
+        },
+        { capture: true, passive: true },
+    );
+    const release = (e: PointerEvent) => {
+        touches.delete(e.pointerId);
+        if (touches.size < 2) pinchFrom = null;
+        if (drag?.id === e.pointerId) {
+            drag = null;
+            el.classList.remove('is-grabbing');
+        }
+    };
+    for (const type of ['pointerup', 'pointercancel'] as const)
+        boardEl.addEventListener(type, release, { capture: true });
+    boardEl.addEventListener('pointerleave', () => (pointerAt = null));
+    // The middle button would start the browser's autoscroll.
+    boardEl.addEventListener('mousedown', (e) => e.button === 1 && e.preventDefault());
+
+    // The map: press or drag on it to centre the view there.
+    let mapBox: DOMRect | null = null;
+    const mapTo = (e: PointerEvent) => {
+        const k = box.w / mapW;
+        setView(
+            centerOn(
+                view,
+                (e.clientX - mapBox!.left) * k,
+                (e.clientY - mapBox!.top) * k,
+                box.w,
+                box.h,
+            ),
+        );
+    };
+    mapEl.addEventListener('pointerdown', (e) => {
+        mapBox = mapCv.getBoundingClientRect();
+        mapEl.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        mapTo(e);
+    });
+    mapEl.addEventListener('pointermove', (e) => {
+        if (mapBox && mapEl.hasPointerCapture(e.pointerId)) mapTo(e);
+    });
+    mapEl.addEventListener('lostpointercapture', () => (mapBox = null));
 
     // ── The spot menu ────────────────────────────────────────────────────────────────────────
     spotsMenu.addEventListener('toggle', () => {

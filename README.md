@@ -68,6 +68,12 @@ tap. Undo is for the visit; a text field keeps its own Ctrl + Z.
 coarse to fine (no animation under reduced motion). The canvas paints a graffiti spot: pick the spot, its wear (fresh / worn /
 wrecked) and a new variant from **Spot**; the paint menu works the same inside it; paint is kept per spot (in
 localStorage, gzipped) until you clear it; **Export PNG** downloads the spot and your paint at 4 px per dither dot.
+**Zoom** up to 800%: **+** and **−** zoom toward the pointer and **0** fits; scroll (or a trackpad), **Space +
+drag** or the middle button moves around, and so do the arrow keys when zoomed. The zoom bar (−, slider, +, Fit)
+and a map of the whole canvas sit bottom right: drag on the map to move the view. On a phone one finger sprays,
+two fingers pinch to zoom and move, and the bar and map work by tap. Ctrl + scroll is still the browser's zoom,
+Shift + scroll the width. Zoom is only a view: paint lands under the pointer at any zoom, and the cells, the kept
+paint and the export never change with it.
 ✕ goes back to the page you came from. The header's **Colours** and **Accessibility** menus work there as
 everywhere, and the spot re-colours with the theme. Under reduced motion the spot still shows and exports, and
 the page says how to turn painting back on.
