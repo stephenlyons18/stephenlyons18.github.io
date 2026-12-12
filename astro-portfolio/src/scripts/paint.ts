@@ -48,7 +48,11 @@ import {
     TL,
     TR,
     cssToHex,
+    DIAL_R,
+    dialRing,
     hexToPixel,
+    nibPath,
+    normalAngle,
     normalizeHex,
     stamp,
 } from '../lib/paint/spray';
@@ -302,6 +306,20 @@ const toCell = (cx: number, cy: number): [number, number] => [
 /** The spray radius in cells for the current cap and width. */
 const radius = () => capRadius(settings.cap, settings.size);
 
+/**
+ * The chisel's nib angle (R101): the setting, or while a pen that reports barrel rotation is
+ * spraying, the setting turned by the pen's twist (clockwise twist turns the nib clockwise).
+ */
+let penTwist: number | null = null;
+const nibAngle = () => normalAngle(settings.angle - (penTwist ?? 0));
+function readTwist(e: PointerEvent): void {
+    if (e.pointerType !== 'pen') penTwist = null;
+    // 0 is also "this pen doesn't report it": only a pen that has turned at all counts.
+    else if (e.twist || penTwist !== null) penTwist = e.twist;
+    else return;
+    if (settings.cap === 'chisel') drawRing();
+}
+
 // ── Can pressure (R94): a long spray cools the can; it recovers while the button is up ───────────
 let chill = 0;
 let chillT = 0;
@@ -355,6 +373,7 @@ function sprayAt(cx: number, cy: number, dt: number, now: number, color: number)
             }
         },
         far,
+        nibAngle(),
     );
 }
 
@@ -451,6 +470,7 @@ const mid = () => {
 function onDown(e: PointerEvent): void {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     usedTouch = e.pointerType === 'touch';
+    readTwist(e);
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     if (pointers.size === 1) {
@@ -488,6 +508,7 @@ function onMove(e: PointerEvent): void {
     }
     if (!stroke || e.pointerId !== stroke.id) return;
     stroke.pressure = penFlow(e);
+    if (e.pointerType === 'pen') readTwist(e);
     const events = 'getCoalescedEvents' in e ? e.getCoalescedEvents() : [];
     for (const c of events.length ? events : [e]) stroke.pts.push(c.clientX, c.clientY);
 }
@@ -577,7 +598,8 @@ function drawRing(): void {
     const cap = CAP_PROFILES[settings.cap];
     // Never smaller than a few dots, so a needle still has a ring to aim with.
     const r = Math.max(0.75, radius());
-    const key = `${settings.cap}|${r}|${colorHex}|${cell}`;
+    const angle = nibAngle();
+    const key = `${settings.cap}|${r}|${colorHex}|${cell}|${cap.chisel ? angle : ''}`;
     if (key === ringKey) return;
     ringKey = key;
     const dot = cell / 2;
@@ -585,7 +607,7 @@ function drawRing(): void {
     // Dot (x, y) is inside the spray's shape: the block's square, or the cap's ring (d = 1).
     const inside = cap.square
         ? (x: number, y: number) => Math.max(Math.abs(x), Math.abs(y)) <= (r - 0.5) * 2
-        : (x: number, y: number) => capDist(cap, x / 2, y / 2, r) <= 1;
+        : (x: number, y: number) => capDist(cap, x / 2, y / 2, r, angle) <= 1;
     let paint = '';
     let ink = '';
     for (let y = -n; y <= n; y++)
@@ -647,6 +669,16 @@ function setSize(n: number): void {
     syncMenu();
 }
 
+/** The chisel's nib angle (R101): the dial, Alt + scroll, Shift + [ ]. */
+function setAngle(n: number): void {
+    const v = normalAngle(n);
+    if (v === settings.angle) return;
+    settings.angle = v;
+    saveSettings();
+    drawRing();
+    syncMenu();
+}
+
 let tipDone = readStore('local', PAINT_TIP_KEY) === '1';
 function showTip(): void {
     if (!tipDone) tip.hidden = false;
@@ -666,13 +698,27 @@ function scrollsSideways(t: EventTarget | null): boolean {
 }
 
 let wheelAcc = 0;
+/** Alt + scroll turned the nib during this Alt press (its keyup mustn't open a menu bar). */
+let altTurned = false;
 function onWheel(e: WheelEvent): void {
-    if (!(on || board) || !e.shiftKey || e.ctrlKey || e.metaKey || scrollsSideways(e.target))
-        return;
-    e.preventDefault();
+    if (!(on || board) || e.ctrlKey || e.metaKey) return;
     let d = e.deltaY || e.deltaX; // browsers differ in which one Shift turns the wheel into
     if (e.deltaMode === 1) d *= 16;
     else if (e.deltaMode === 2) d *= 400;
+    // Alt + scroll turns the chisel's nib (R101), 15° a notch; wheel up turns it anticlockwise.
+    if (e.altKey && !e.shiftKey) {
+        if (settings.cap !== 'chisel') return;
+        e.preventDefault();
+        altTurned = true;
+        wheelAcc += d;
+        while (Math.abs(wheelAcc) >= 60) {
+            setAngle(settings.angle + (wheelAcc < 0 ? 15 : -15));
+            wheelAcc -= Math.sign(wheelAcc) * 60;
+        }
+        return;
+    }
+    if (!e.shiftKey || scrollsSideways(e.target)) return;
+    e.preventDefault();
     wheelAcc += d;
     while (Math.abs(wheelAcc) >= 60) {
         setSize(settings.size + (wheelAcc < 0 ? 1 : -1)); // wheel up grows it
@@ -696,8 +742,19 @@ const bindWheel = (v: boolean) => {
 const typing = (t: EventTarget | null) =>
     t instanceof Element && !!t.closest('input, textarea, select, [contenteditable]');
 
+/** Shift + [ and Shift + ] turn the chisel's nib 15° (R101); true if the key was one of them. */
+function turnKey(e: KeyboardEvent): boolean {
+    if (!e.shiftKey || (e.code !== 'BracketLeft' && e.code !== 'BracketRight')) return false;
+    if (settings.cap === 'chisel')
+        setAngle(settings.angle + (e.code === 'BracketRight' ? -15 : 15));
+    return true;
+}
+
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Shift') return bindWheel(on || !!board);
+    if (e.key === 'Shift' || e.key === 'Alt') {
+        if (e.key === 'Alt') altTurned = false;
+        return bindWheel(on || !!board);
+    }
     // Undo and redo, unless a field or the terminal has the keys (their own undo wins).
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !motionOff() && !typing(e.target)) {
         const k = e.key.toLowerCase();
@@ -711,6 +768,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (motionOff() || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
     // On a board paint is always on, and Escape belongs to the canvas dialog.
+    if (turnKey(e)) return;
     if (board) {
         if (e.key === '[') setSize(settings.size - 1);
         else if (e.key === ']') setSize(settings.size + 1);
@@ -722,7 +780,10 @@ document.addEventListener('keydown', (e) => {
     else if (e.key === '[') setSize(settings.size - 1);
     else if (e.key === ']') setSize(settings.size + 1);
 });
-document.addEventListener('keyup', (e) => e.key === 'Shift' && bindWheel(false));
+document.addEventListener('keyup', (e) => {
+    if (e.key === 'Alt' && altTurned) e.preventDefault();
+    if ((e.key === 'Shift' && !e.altKey) || (e.key === 'Alt' && !e.shiftKey)) bindWheel(false);
+});
 window.addEventListener('blur', () => bindWheel(false));
 
 // ── The menu ─────────────────────────────────────────────────────────────────────────────────
@@ -738,6 +799,19 @@ const keep = q<HTMLInputElement>('[data-paint-keep]');
 const keepHint = q<HTMLElement>('[data-paint-keep-hint]');
 const customTile = q<HTMLElement>('[data-paint-custom-tile]');
 const capHint = q<HTMLElement>('[data-paint-cap-hint]');
+const nibRow = q<HTMLElement>('[data-paint-nib]');
+// The nib dial (R101): fixed markup, no data in it; its cells are drawn below.
+if (nibRow)
+    nibRow.innerHTML =
+        '<div class="paint-dial" role="slider" tabindex="0" aria-label="Nib angle" aria-valuemin="0" aria-valuemax="179" data-paint-angle>' +
+        `<svg viewBox="${-DIAL_R - 0.5} ${-DIAL_R - 0.5} ${2 * DIAL_R + 1} ${2 * DIAL_R + 1}" width="60" height="60" aria-hidden="true" shape-rendering="crispEdges">` +
+        '<path class="paint-dial__ring"></path><path class="paint-dial__nib"></path></svg></div>' +
+        '<p class="paint-nib__text"><span class="paint-group__label">Nib <output data-paint-angle-value></output></span>' +
+        '<span class="paint-group__hint">Drag the dial<span class="only-kbd">, or hold Alt and scroll, or press Shift + [ and ]</span>.</span></p>';
+const dial = q<HTMLElement>('[data-paint-angle]');
+const dialNib = q<SVGPathElement>('.paint-dial__nib');
+q('.paint-dial__ring')?.setAttribute('d', dialRing());
+const angleOut = q<HTMLOutputElement>('[data-paint-angle-value]');
 
 function syncMenu(): void {
     for (const r of radios('paint-color'))
@@ -746,6 +820,18 @@ function syncMenu(): void {
             : r.value === settings.color;
     for (const r of radios('paint-cap')) r.checked = r.value === settings.cap;
     if (capHint) capHint.textContent = CAPS.find((c) => c.id === settings.cap)!.desc;
+    if (nibRow) nibRow.hidden = settings.cap !== 'chisel';
+    if (
+        dial &&
+        (dial.getAttribute('aria-valuenow') !== String(settings.angle) ||
+            !dialNib?.getAttribute('d'))
+    ) {
+        dial.setAttribute('aria-valuenow', String(settings.angle));
+        dial.setAttribute('aria-valuetext', `${settings.angle}°`);
+        dialNib?.setAttribute('d', nibPath(settings.angle));
+        if (angleOut) angleOut.textContent = `${settings.angle}°`;
+        drawPreview();
+    }
     for (const r of radios('paint-drips')) r.checked = r.value === settings.drips;
     for (const r of radios('paint-flow')) r.checked = r.value === settings.flow;
     if (wheel) wheel.value = customHex;
@@ -812,6 +898,39 @@ for (const r of radios('paint-flow'))
         apply();
     });
 sizeInput?.addEventListener('input', () => setSize(Number(sizeInput.value)));
+// The nib dial (R101): drag round it (the nib points at the pointer, 5° steps), or the arrow keys.
+if (dial) {
+    const fromPoint = (e: PointerEvent) => {
+        const r = dial.getBoundingClientRect();
+        const deg =
+            (Math.atan2(r.top + r.height / 2 - e.clientY, e.clientX - r.left - r.width / 2) * 180) /
+            Math.PI;
+        setAngle(Math.round(deg / 5) * 5);
+    };
+    dial.addEventListener('pointerdown', (e) => {
+        dial.setPointerCapture(e.pointerId);
+        fromPoint(e);
+        e.preventDefault();
+    });
+    dial.addEventListener('pointermove', (e) => {
+        if (dial.hasPointerCapture(e.pointerId)) fromPoint(e);
+    });
+    dial.addEventListener('keydown', (e) => {
+        const step: Record<string, number> = {
+            ArrowUp: 5,
+            ArrowRight: 5,
+            ArrowDown: -5,
+            ArrowLeft: -5,
+            PageUp: 15,
+            PageDown: -15,
+        };
+        if (e.key in step) setAngle(settings.angle + step[e.key]!);
+        else if (e.key === 'Home') setAngle(0);
+        else if (e.key === 'End') setAngle(90);
+        else return;
+        e.preventDefault();
+    });
+}
 keep?.addEventListener('change', () => {
     surface.setFading(!keep.checked, performance.now() / 1000);
     // Every cell's paint time just moved: old steps would put back stale times.
@@ -874,16 +993,23 @@ function drawPreview(): void {
     const r = rng(7);
     const waveY = (x: number) => band / 2 + 1 + Math.sin(x / 7) * (band / 2 - 1) * 0.6;
     const spray = (x: number, amount: number) =>
-        stamp(cap, size, r, (dx, dy, w) => {
-            const cx = Math.floor(x) + dx;
-            const cy = Math.floor(waveY(x)) + dy;
-            const a = w * amount;
-            const wet = s.deposit(cx, cy, cap.pen ? w : a * kc, a * kw, col, 0);
-            if (wet > th) {
-                s.setWet(cx, cy, th);
-                d.overflow(cx, cy, wet - th, col);
-            }
-        });
+        stamp(
+            cap,
+            size,
+            r,
+            (dx, dy, w) => {
+                const cx = Math.floor(x) + dx;
+                const cy = Math.floor(waveY(x)) + dy;
+                const a = w * amount;
+                const wet = s.deposit(cx, cy, cap.pen ? w : a * kc, a * kw, col, 0);
+                if (wet > th) {
+                    s.setWet(cx, cy, th);
+                    d.overflow(cx, cy, wet - th, col);
+                }
+            },
+            0,
+            settings.angle,
+        );
     for (let x = size + 1; x < W - size - 1; x += 0.5) spray(x, 0.06);
     // Hold still at three points for a moment: what a visitor does to make it run.
     for (const hx of [W * 0.25, W * 0.5, W * 0.75])

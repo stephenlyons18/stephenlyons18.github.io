@@ -3465,6 +3465,49 @@ html[data-reduce-motion] :is(.paint-kit, .paint-menu, .paint-layer, .paint-captu
 .paint-cap svg path {
     stroke: currentColor;
 }
+/* The chisel's nib dial (R101). */
+.paint-nib {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+}
+.paint-nib[hidden] {
+    display: none;
+}
+.paint-nib__text {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0;
+}
+.paint-dial {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    background: var(--bg-elevated);
+    border: 2px solid var(--border-bright);
+    cursor: grab;
+    touch-action: none;
+}
+.paint-dial:active {
+    cursor: grabbing;
+}
+.paint-dial:hover,
+.paint-dial:focus-visible {
+    border-color: var(--ui-2);
+}
+.paint-dial:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.paint-dial__ring {
+    fill: var(--ui-2);
+}
+.paint-dial__nib {
+    fill: var(--paint-color, var(--ui));
+}
 .paint-seg {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

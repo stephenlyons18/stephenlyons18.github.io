@@ -372,6 +372,84 @@ test.describe('undo (R98)', () => {
     });
 });
 
+test.describe('chisel nib (R101)', () => {
+    const stored = (page: Page) =>
+        page.evaluate(() => JSON.parse(localStorage.getItem('sl-paint') ?? '{}').angle as number);
+
+    test('the dial, Shift + [ ] and Alt + scroll turn the nib; the cursor turns with it', async ({
+        page,
+        isMobile,
+    }) => {
+        test.skip(isMobile, 'mouse devices');
+        await ready(page, '/contact/');
+        await page.locator('.paint-fab--menu').click();
+        const nib = page.locator('[data-paint-nib]');
+        await expect(nib).toBeHidden();
+        await page.locator('input[name="paint-cap"][value="chisel"]').check({ force: true });
+        await expect(nib).toBeVisible();
+        const dial = page.locator('[data-paint-angle]');
+        await expect(dial).toHaveAttribute('aria-valuenow', '45');
+        await dial.focus();
+        await page.keyboard.press('ArrowUp');
+        await expect(dial).toHaveAttribute('aria-valuenow', '50');
+        await page.keyboard.press('PageDown');
+        await expect(dial).toHaveAttribute('aria-valuenow', '35');
+        // Dragging: the nib points at the pointer.
+        const b = (await dial.boundingBox())!;
+        await page.mouse.click(b.x + b.width - 4, b.y + b.height / 2);
+        await expect(dial).toHaveAttribute('aria-valuenow', '0');
+        await page.mouse.click(b.x + b.width / 2, b.y + 4);
+        await expect(dial).toHaveAttribute('aria-valuenow', '90');
+        await expect(page.locator('[data-paint-angle-value]')).toHaveText('90°');
+        const axe = await new AxeBuilder({ page })
+            .include('#paint-menu')
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+            .analyze();
+        expect(axe.violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
+        await page.keyboard.press('Escape');
+
+        await page.mouse.move(500, 400);
+        const ring = () => page.locator('.spray-ring__art path').nth(1).getAttribute('d');
+        const upright = await ring();
+        await page.keyboard.press('Shift+BracketRight');
+        await expect.poll(() => stored(page)).toBe(75);
+        expect(await ring()).not.toBe(upright);
+        await page.keyboard.press('Shift+BracketLeft');
+        await page.keyboard.press('Shift+BracketLeft');
+        await expect.poll(() => stored(page)).toBe(105);
+        // Alt + scroll: a notch up turns it 15° anticlockwise, and the page doesn't scroll.
+        await page.keyboard.down('Alt');
+        await page.mouse.wheel(0, -100);
+        await page.keyboard.up('Alt');
+        await expect.poll(() => stored(page)).toBe(120);
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+        // Width keys are untouched.
+        const size = await page.evaluate(() => JSON.parse(localStorage.getItem('sl-paint')!).size);
+        await page.keyboard.press(']');
+        await expect
+            .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('sl-paint')!).size))
+            .toBe(size + 1);
+        expect(await stored(page)).toBe(120);
+    });
+
+    test('the dial turns by touch', async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'touch devices');
+        await page.goto('/contact/');
+        await page.waitForTimeout(1500);
+        await page.locator('.paint-fab--menu').tap();
+        await page.locator('.paint-cap:has(input[value="chisel"])').tap();
+        const dial = page.locator('[data-paint-angle]');
+        await expect(dial).toBeVisible();
+        await dial.scrollIntoViewIfNeeded();
+        const b = (await dial.boundingBox())!;
+        await page.touchscreen.tap(b.x + b.width / 2, b.y + 4);
+        await expect(dial).toHaveAttribute('aria-valuenow', '90');
+        await page.touchscreen.tap(b.x + b.width - 6, b.y + 6);
+        await expect(dial).toHaveAttribute('aria-valuenow', '45');
+        expect(await stored(page)).toBe(45);
+    });
+});
+
 test('the menu passes axe and fits the screen', async ({ page }) => {
     await page.goto('/');
     await page.locator('.paint-fab--menu').click();

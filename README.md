@@ -56,7 +56,8 @@ The can in the bottom-right corner (or **P**) switches paint mode on; **Esc**, *
 The sliders button beside it opens the menu: colour (the theme's palette, a colour wheel or a hex), cap, width
 (each cap's real line width, like distance from the wall), drips (off / some / lots), flow (thick / normal /
 thin paint), keep paint, and clear. Drips taper as they run and pick up wet paint on the way.
-**Shift + scroll** or **[ ]** change the width. A pen's pressure sets the flow. On touch, one finger
+**Shift + scroll** or **[ ]** change the width; the chisel's nib turns with the menu's dial, **Alt + scroll** or
+**Shift + [ ]** (or a pen's barrel rotation). A pen's pressure sets the flow. On touch, one finger
 sprays and two fingers scroll; with paint off, nothing you do paints.
 **Ctrl + Z** (Cmd + Z) undoes one stroke at a time, drips and all, and **Ctrl + Shift + Z** or **Ctrl + Y**
 redoes; **Clear** can be undone too. The undo button beside the kit (and in the canvas bar) does the same by

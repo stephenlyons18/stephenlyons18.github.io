@@ -48,9 +48,9 @@ export interface Cap {
     /** Square instead of round (Chebyshev distance). */
     square?: boolean;
     /**
-     * A flat chisel cap: the spray is an ellipse this many times as
-     * thin as it is long, its long axis on the / diagonal, so the line is thick or thin with the
-     * direction of the stroke.
+     * A flat chisel cap: the spray is an ellipse this many times as thin as it is long, its long
+     * axis along the nib (45°, the / diagonal, unless turned: R101), so the line is thick or thin
+     * with the direction of the stroke.
      */
     chisel?: number;
     /** A pen: each pass lays coverage directly instead of building up over time. */
@@ -129,12 +129,24 @@ export function capFlow(r: number, cap?: Cap): { cover: number; wet: number } {
     return { cover: k, wet: Math.sqrt(k) };
 }
 
-/** A cell's distance from the cap's centre in radii (1 = on the ring). */
-export function capDist(cap: Cap, dx: number, dy: number, size: number): number {
+/** The chisel nib's angle by default: 45°, the / diagonal. */
+export const NIB_ANGLE = 45;
+
+/** An angle as the nib sees it: whole degrees, 0–179 (a nib turned 180° is the same nib). */
+export const normalAngle = (a: number) => ((Math.round(a) % 180) + 180) % 180;
+
+/**
+ * A cell's distance from the cap's centre in radii (1 = on the ring). A chisel's nib lies at
+ * `angle` degrees, counter-clockwise from the horizontal as seen on screen (R101).
+ */
+export function capDist(cap: Cap, dx: number, dy: number, size: number, angle = NIB_ANGLE): number {
     if (cap.square) return Math.max(Math.abs(dx), Math.abs(dy)) / Math.max(1, size);
     if (cap.chisel) {
-        const u = (dx - dy) * Math.SQRT1_2; // along the nib (/)
-        const v = (dx + dy) * Math.SQRT1_2;
+        const a = (angle * Math.PI) / 180;
+        const c = Math.cos(a);
+        const sn = Math.sin(a);
+        const u = dx * c - dy * sn; // along the nib (y is down on screen)
+        const v = dx * sn + dy * c;
         return Math.hypot(u, v / cap.chisel) / size;
     }
     return Math.hypot(dx, dy) / size;
@@ -152,10 +164,10 @@ export function capExtent(cap: Cap, size: number, far = 0): number {
  * in the same order as before, so the same random draws give the same paint.
  */
 const stampCells = new WeakMap<Cap, Map<string, Float64Array>>();
-function cellsOf(cap: Cap, size: number, mist: number): Float64Array {
+function cellsOf(cap: Cap, size: number, mist: number, angle: number): Float64Array {
     let byKey = stampCells.get(cap);
     if (!byKey) stampCells.set(cap, (byKey = new Map()));
-    const key = `${size}|${mist}`;
+    const key = `${size}|${mist}|${angle}`;
     let cells = byKey.get(key);
     if (cells) return cells;
     const R = capExtent(cap, size, mist);
@@ -163,12 +175,12 @@ function cellsOf(cap: Cap, size: number, mist: number): Float64Array {
     const out: number[] = [];
     for (let dy = R; dy >= -R; dy--)
         for (let dx = -R; dx <= R; dx++) {
-            const d = capDist(cap, dx, dy, size);
+            const d = capDist(cap, dx, dy, size, angle);
             if (!cap.square && d > reach) continue;
             out.push(dx, dy, d);
         }
-    // A few sizes per cap are in use at a time (the width slider has ten steps).
-    if (byKey.size > 24) byKey.clear();
+    // A few sizes (and nib angles) per cap are in use at a time (the width slider has ten steps).
+    if (byKey.size > 48) byKey.clear();
     byKey.set(key, (cells = Float64Array.from(out)));
     return cells;
 }
@@ -184,9 +196,11 @@ export function stamp(
     rnd: () => number,
     fn: (dx: number, dy: number, w: number) => void,
     far = 0,
+    angle = NIB_ANGLE,
 ): void {
     const mist = cap.pen || cap.square ? 0 : far;
-    const cells = cellsOf(cap, size, mist);
+    // Only a chisel has a nib to turn: every other cap shares one set of cells.
+    const cells = cellsOf(cap, size, mist, cap.chisel ? normalAngle(angle) : NIB_ANGLE);
     for (let i = 0; i < cells.length; i += 3) {
         let w = cap.profile(cells[i + 2]!, rnd);
         if (mist && rnd() < 0.06 * mist) w += 0.3;
@@ -328,4 +342,35 @@ export function cellsToSvg(
             py = y;
         }
     return `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 ${n} ${nh}" aria-hidden="true" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
+}
+
+/**
+ * The paint menu's nib dial (R101), in whole cells on a 15 × 15 grid centred on 0: the ring round
+ * it, and the nib as a two-cell-thick bar at `angle`. SVG path data, `M x y h1 v1 h-1 z` per cell.
+ */
+export const DIAL_R = 7;
+export function dialRing(): string {
+    let d = '';
+    for (let y = -DIAL_R; y <= DIAL_R; y++)
+        for (let x = -DIAL_R; x <= DIAL_R; x++) {
+            const r = Math.hypot(x, y);
+            // Every other cell of the ring: a dotted dial, like the spray cursor.
+            if (r > DIAL_R - 0.5 && r <= DIAL_R + 0.5 && (x + y) % 2 === 0)
+                d += `M${x - 0.5} ${y - 0.5}h1v1h-1z`;
+        }
+    return d;
+}
+export function nibPath(angle: number): string {
+    const a = (angle * Math.PI) / 180;
+    const [c, s] = [Math.cos(a), -Math.sin(a)];
+    const cells = new Set<string>();
+    for (let t = -(DIAL_R - 1.5); t <= DIAL_R - 1.5; t += 0.25)
+        for (const w of [-0.35, 0.35])
+            cells.add(`${Math.round(t * c - w * s)},${Math.round(t * s + w * c)}`);
+    let d = '';
+    for (const k of cells) {
+        const [x, y] = k.split(',').map(Number) as [number, number];
+        d += `M${x - 0.5} ${y - 0.5}h1v1h-1z`;
+    }
+    return d;
 }

@@ -31,6 +31,9 @@ import {
     levelOf,
     normalizeHex,
     stamp,
+    dialRing,
+    nibPath,
+    normalAngle,
 } from '../lib/paint/spray';
 import { CELL_BYTES, CHUNK_ROWS, FADE, HOLD, Surface, fadeAt } from '../lib/paint/surface';
 import {
@@ -752,5 +755,69 @@ describe('undo (R98)', () => {
         }
         expect(g.done.reduce((n, st) => n + st.size, 0)).toBeLessThanOrEqual(MAX_CELLS);
         expect(g.done.at(-1)!.n).toBe(500_000);
+    });
+});
+
+describe('chisel nib angle (R101)', () => {
+    const chisel = CAP_PROFILES.chisel;
+    /** The cells a chisel stamp at radius 6 reaches, as "dx,dy". */
+    const reach = (angle?: number) => {
+        const out = new Set<string>();
+        stamp(
+            chisel,
+            6,
+            () => 0.5,
+            (dx, dy) => void out.add(`${dx},${dy}`),
+            0,
+            angle,
+        );
+        return out;
+    };
+
+    test('45° is the / diagonal it always was; the nib lies along its angle', () => {
+        expect(reach(45)).toEqual(reach());
+        // Along the nib a cell 5 out is inside; across it, 5 out is far outside.
+        for (const a of [0, 30, 45, 90, 135, 170]) {
+            const r = (a * Math.PI) / 180;
+            const [ux, uy] = [Math.cos(r), -Math.sin(r)];
+            expect(capDist(chisel, 5 * ux, 5 * uy, 6, a), `${a}° along`).toBeLessThan(1);
+            expect(capDist(chisel, 5 * -uy, 5 * ux, 6, a), `${a}° across`).toBeGreaterThan(3);
+        }
+        expect([...reach(0)].every((k) => Math.abs(Number(k.split(',')[1])) <= 2)).toBe(true);
+        expect([...reach(90)].every((k) => Math.abs(Number(k.split(',')[0])) <= 2)).toBe(true);
+    });
+
+    test('a nib turned 180° is the same nib; other caps ignore the angle', () => {
+        expect(normalAngle(225)).toBe(45);
+        expect(normalAngle(-15)).toBe(165);
+        expect(reach(10)).toEqual(reach(190));
+        const soft = (a: number) => {
+            const out: string[] = [];
+            stamp(
+                CAP_PROFILES.soft,
+                4,
+                () => 0.5,
+                (dx, dy) => void out.push(`${dx},${dy}`),
+                0,
+                a,
+            );
+            return out;
+        };
+        expect(soft(10)).toEqual(soft(80));
+    });
+
+    test('the angle is a saved setting, 0–179, 45 by default', () => {
+        expect(readSettings(null).angle).toBe(45);
+        expect(readSettings('{"angle":100}').angle).toBe(100);
+        expect(readSettings('{"angle":-30}').angle).toBe(150);
+        expect(readSettings('{"angle":"x"}').angle).toBe(45);
+    });
+
+    test('the dial: a dotted ring, and a nib that turns with the angle', () => {
+        expect(dialRing()).toMatch(/^(M-?\d+(\.5)? -?\d+(\.5)?h1v1h-1z)+$/);
+        expect(nibPath(0)).not.toBe(nibPath(90));
+        expect(nibPath(45)).toBe(nibPath(225 - 180));
+        const cells = nibPath(0).match(/M/g)!.length;
+        expect(cells).toBeGreaterThan(10);
     });
 });
