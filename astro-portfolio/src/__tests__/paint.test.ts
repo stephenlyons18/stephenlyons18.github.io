@@ -470,6 +470,70 @@ function hold(
     return { runs: drips, lowest, speeds };
 }
 
+describe('redraw (R102): what a cell shows changes, it is drawn again', () => {
+    const kept = () => {
+        const s = new Surface(8, 8);
+        s.fading = false;
+        return { s, red: s.colorIndex('#ff0000'), blue: s.colorIndex('#0000ff') };
+    };
+
+    test('solid over solid in another colour, in one frame, is redrawn', () => {
+        const { s, red, blue } = kept();
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        expect(layers(s, 0).get('2,2')).toEqual([15, red, 0, 0]);
+        s.deposit(2, 2, 1.5, 0, blue, 0);
+        expect(layers(s, 0).get('2,2')).toEqual([15, blue, 0, 0]);
+    });
+
+    test('a drip stem over solid paint of another colour is redrawn', () => {
+        const { s, red, blue } = kept();
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        layers(s, 0);
+        s.stem(2, 2, blue, 0);
+        expect(layers(s, 0).get('2,2')).toEqual([15, blue, 0, 0]);
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        expect(layers(s, 0).get('2,2')).toEqual([15, red, 0, 0]);
+    });
+
+    test('undo back to solid paint of another colour is redrawn', () => {
+        const { s, red, blue } = kept();
+        const h = new History();
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        layers(s, 0);
+        s.step = h.begin();
+        s.deposit(2, 2, 1.5, 0, blue, 0);
+        h.end(s.step);
+        s.step = null;
+        expect(layers(s, 0).get('2,2')).toEqual([15, blue, 0, 0]);
+        s.swap(h.undo()!);
+        expect(layers(s, 0).get('2,2')).toEqual([15, red, 0, 0]);
+        s.swap(h.redo()!);
+        expect(layers(s, 0).get('2,2')).toEqual([15, blue, 0, 0]);
+    });
+
+    test('overflow never feeds a run of another colour', () => {
+        const { s, red, blue } = kept();
+        const d = new Drips(s);
+        d.overflow(3, 1, 3, red);
+        d.overflow(3, 1, 3, blue);
+        expect(d.list.map((r) => r.color)).toEqual([red, blue]);
+        d.overflow(4, 1, 1, blue);
+        expect(d.list).toHaveLength(2);
+        expect(d.list[1]!.vol).toBe(4);
+    });
+
+    test('no bead on water: spray could never cover it', () => {
+        const { s, red } = kept();
+        s.texture = { cols: 8, rows: 8, tooth: new Uint8Array(64).fill(255), absorb: 0, speed: 1 };
+        s.texture.tooth[5 * 8 + 3] = 0;
+        s.bead(3, 5, 15, true, red, 0);
+        s.bead(3, 4, 15, true, red, 0);
+        const l = layers(s, 0);
+        expect(l.has('3,5')).toBe(false);
+        expect(l.get('3,4')).toEqual([15, red, 0, 0]);
+    });
+});
+
 describe('drips', () => {
     test('a quick pass never drips; holding still does', () => {
         // A quick pass paints no lower than the spray itself reaches.
@@ -688,7 +752,7 @@ describe('undo (R98)', () => {
         expect(h.done).toHaveLength(2);
     });
 
-    test('a drip belongs to the stroke that started it, even after another begins', () => {
+    test('a run still going when a new stroke is kept becomes part of it (R102)', () => {
         const s = fresh();
         const h = new History();
         const d = new Drips(s);
@@ -696,27 +760,67 @@ describe('undo (R98)', () => {
         s.step = h.begin();
         s.deposit(10, 5, 1, 0, red, 0);
         d.overflow(10, 5, 6, red);
+        for (let t = 0; t < 10; t++) d.step(1 / 60, t / 60);
         h.end(s.step);
-        const first = s.step;
         s.step = null;
-        const before = snap(s);
-        // A second stroke elsewhere while the run goes on.
+        const first = snap(s);
+        // A second stroke elsewhere while the run goes on: from here the run paints into it.
         s.step = h.begin();
-        s.deposit(25, 2, 1, 0, s.colorIndex('#00ff00'), 0.1);
-        for (let t = 0; t < 120; t++) d.step(1 / 60, t / 60);
+        s.deposit(25, 2, 1, 0, s.colorIndex('#00ff00'), 0.2);
+        for (let t = 10; t < 130; t++) d.step(1 / 60, t / 60);
         h.end(s.step);
+        d.adopt(s.step);
         s.step = null;
-        const ran = snap(s).filter(([k]) => k.startsWith('10,') && Number(k.split(',')[1]) > 8);
+        const ran = snap(s).filter(([k]) => k.startsWith('10,') && Number(k.split(',')[1]) > 12);
         expect(ran.length).toBeGreaterThan(0);
-        // Undo the second: the run stays, only the green goes.
-        s.swap(h.undo()!);
-        expect(snap(s).some(([k]) => k === '25,2')).toBe(false);
-        expect(snap(s).filter(([k]) => k.startsWith('10,')).length).toBeGreaterThan(before.length);
-        // Undo the first: its run goes with it.
-        d.drop(first);
+        // Undo the second: the green goes, and so does the run's paint since it began.
+        const second = h.undo()!;
+        d.drop(second);
         expect(d.list).toHaveLength(0);
+        s.swap(second);
+        expect(snap(s)).toEqual(first);
         s.swap(h.undo()!);
         expect(snap(s)).toEqual([]);
+    });
+
+    test('undoing interleaved strokes and runs leaves nothing behind (R102)', () => {
+        // Two colours over each other, each held until it runs, the runs crossing the other's paint.
+        const s = fresh();
+        const h = new History();
+        const d = new Drips(s);
+        let now = 0;
+        const holdOn = (color: string, x0: number) => {
+            s.step = h.begin();
+            const c = s.colorIndex(color);
+            for (let t = 0; t < 40; t++, now += 1 / 60) {
+                for (let x = x0; x < x0 + 6; x++)
+                    for (let y = 3; y < 7; y++) {
+                        const w = s.deposit(x, y, 0.3, 0.3, c, now);
+                        if (w > 1.3) {
+                            s.setWet(x, y, 1.3);
+                            d.overflow(x, y, w - 1.3, c);
+                        }
+                    }
+                d.step(1 / 60, now);
+            }
+            h.end(s.step);
+            if (h.done.at(-1) === s.step) d.adopt(s.step);
+            s.step = null;
+            // Runs go on between strokes too.
+            for (let t = 0; t < 6; t++, now += 1 / 60) d.step(1 / 60, now);
+        };
+        holdOn('#ff0000', 4);
+        const one = snap(s, now);
+        holdOn('#00ff00', 6);
+        holdOn('#0000ff', 3);
+        for (let t = 0; t < 600 && d.step(1 / 60, now); t++) now += 1 / 60;
+        for (const st of [h.undo()!, h.undo()!]) {
+            d.drop(st);
+            s.swap(st);
+        }
+        expect(snap(s, now)).toEqual(one);
+        s.swap(h.undo()!);
+        expect(snap(s, now)).toEqual([]);
     });
 
     test('Clear is a step: undo brings the paint back and redraws it', () => {

@@ -36,8 +36,12 @@ export class Chunk {
     /** The covered paint: its colour index and shade level (0 none, 1–4). */
     readonly under: Uint8Array;
     readonly ulevel: Uint8Array;
-    /** What was last reported to the renderer: top mask | under mask << 4. */
-    readonly shown: Uint8Array;
+    /**
+     * What was last reported to the renderer: top mask | under mask << 4 | top colour << 8 |
+     * under colour << 16. Colours too (R102): █ over █ in another colour, or an undo back from it,
+     * keeps the same dots, and must still redraw.
+     */
+    readonly shown: Uint32Array;
     /** Box of cells holding paint (inclusive), and the box changed since the last update. */
     px0 = Infinity;
     px1 = -1;
@@ -60,7 +64,7 @@ export class Chunk {
         this.streak = new Uint8Array(n);
         this.under = new Uint8Array(n);
         this.ulevel = new Uint8Array(n);
-        this.shown = new Uint8Array(n);
+        this.shown = new Uint32Array(n);
     }
     get empty(): boolean {
         return this.px1 < 0;
@@ -305,6 +309,8 @@ export class Surface {
         const i = ly * this.cols + x;
         this.note(c, i);
         if (on) {
+            // Spray never lands on water, so a bead mustn't either (it could never be painted over).
+            if (!toothAt(this.texture, x, y)) return;
             if (c.color[i] !== color) this.overlay(c, i, color, now);
             this.dryTo(c, i, now);
             c.bead[i] = c.bead[i]! | bits;
@@ -360,8 +366,10 @@ export class Surface {
                 for (let x = x0, i = y * W + x0; x <= x1; x++, i++) {
                     const m = this.maskOf(c, i, now);
                     const u = this.underOf(c, i, now, m);
-                    if ((m | (u << 4)) !== c.shown[i]) {
-                        c.shown[i] = m | (u << 4);
+                    const key =
+                        m | (u << 4) | (m ? c.color[i]! << 8 : 0) | (u ? c.under[i]! << 16 : 0);
+                    if (key !== c.shown[i]) {
+                        c.shown[i] = key;
                         draw(c, x, y, m, c.color[i]!, u, c.under[i]!);
                     }
                     if (!this.fading) continue;
