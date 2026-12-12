@@ -184,6 +184,8 @@ const icon = (id: (typeof CAPS)[number]['id']) => cellsToSvg(capIconCells(id), I
         <p class="paint-group__hint" data-paint-cap-hint>
             {CAPS.find((c) => c.id === PAINT_DEFAULTS.cap)!.desc}
         </p>
+        {/* The chisel's nib dial (R101), built by paint.ts (it would cost every page's HTML ~0.6 KB). */}
+        <div class="paint-nib" data-paint-nib hidden></div>
     </fieldset>
 
     <div class="paint-group">

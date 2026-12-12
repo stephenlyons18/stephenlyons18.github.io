@@ -245,13 +245,18 @@ the visitor puts it there.
   brand or product name, here, in the code or in the menu. One centimetre of real line is one cell of radius:
   **Needle** 0.4–1.5 cm (hard 1-cell line), **Skinny** 1–4 cm (crisp outline line), **Soft** 3–10 cm (soft edge),
   **Fat** 2–6 cm (even, clean edge), **Jumbo** 5–24 cm (huge output, misty overspray), **Chisel** 1.5–8 cm (a
-  flat slot on the `/` diagonal: thick or thin with the stroke), **Splatter** (flecks) and
+  flat slot, `/` at 45° until turned: thick or thin with the stroke), **Splatter** (flecks) and
   **Block** (the square pixel pen that lays `█` at once, for pixel letters).
   - **Width** is a 1–10 step through the cap's own range, read out as the line it makes ("4 cm line"). It acts like
     distance from the wall: paint per cell goes as 1/width (a stroke's coat is output ÷ width × speed), so a thin cap
     lays a solid line, and the same cap held wider is lighter and mists a little past its ring. The wet load (what
     drips) grows only as √ of that, so a needle covers at a normal speed but runs only if you linger.
   - Pen pressure scales the flow. The cursor ring follows the cap's real shape (round, square or chisel).
+  - **The chisel's nib turns (R101):** a pixel dial in the menu (drag it, or arrow keys), **Alt + scroll** (15° a
+    notch, pairing with Shift + scroll for width) and **Shift + [ / ]** (15°). A pen that reports barrel rotation
+    (`PointerEvent.twist`) turns it as the pen turns. The angle is kept with the other paint settings, and the
+    cursor ring and the menu's test patch show the nib at its angle. Physics unchanged: a nib across the stroke
+    sweeps a band ~4.5× wider, so it lands lighter unless you slow down, as a real slot does.
   - Menu icons are a short stroke sprayed with each cap at build time, in dither dots, coloured by the paint.
 - **Colour:** the theme's own tokens by default (`--title-hi` first, then the title ramp, accent, cut, white, ink),
   so paint follows the colour theme; a colour wheel or hex sets a custom one. Paint already on the wall keeps its
