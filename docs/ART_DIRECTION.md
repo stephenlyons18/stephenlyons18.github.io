@@ -147,8 +147,9 @@ avatar stays bubble.
       striped 3D, a swoosh off the first letter and an arrow off the last. `clean` splits letters by tone
       only; `burner` adds the dark break lines (same R37 rules) and blades, which grow only off a stem's top
       (H, N, U), never off a bar (E, T, S), where they read as accents.
-    - **Cost**, with `round` + `clean`: the home page +38 KB raw (+9 KB gzipped), other pages +3–6 KB, the
-      wall pool +25 KB (+6 KB gzipped). Snapping the cloud to 2×2 blocks saved a third of it but left a
+    - **Cost**, with `round` + `clean`: the home page +33 KB raw (+8 KB gzipped), other pages +3–5 KB, the
+      wall pool +23 KB (+5 KB gzipped). Bubble reuses the original's ramp classes one band down (the
+      lifted top band is `p-f9`), so the CSS grows by two rules. Snapping the cloud to 2×2 blocks saved a third of it but left a
       ragged, patchy edge, so it was dropped. Budgets were raised in R106; lower them if `classic` comes back.
 : one `<path>` per colour class,
     `crispEdges`), not as text: the art font's blocks are 1.32em tall on a 1em row, so half blocks can't land

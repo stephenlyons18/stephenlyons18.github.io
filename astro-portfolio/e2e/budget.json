@@ -5,8 +5,8 @@
             "css": 58,
             "font": 30,
             "img": 10,
-            "html": 196,
-            "data": 108
+            "html": 192,
+            "data": 106
         },
         "/about/": {
             "js": 342,
@@ -14,7 +14,7 @@
             "font": 30,
             "img": 10,
             "html": 75,
-            "data": 108
+            "data": 106
         },
         "/projects/": {
             "js": 72,
@@ -22,7 +22,7 @@
             "font": 30,
             "img": 100,
             "html": 82,
-            "data": 108
+            "data": 106
         },
         "/contact/": {
             "js": 72,
@@ -30,7 +30,7 @@
             "font": 30,
             "img": 10,
             "html": 60,
-            "data": 108
+            "data": 106
         },
         "/canvas/": {
             "js": 131,
@@ -46,7 +46,7 @@
             "font": 30,
             "img": 10,
             "html": 42,
-            "data": 108
+            "data": 106
         }
     },
     "noFramework": ["/", "/projects/", "/contact/", "/canvas/", "/404.html"],
