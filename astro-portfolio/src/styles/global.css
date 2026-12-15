@@ -439,6 +439,14 @@ html[data-title-style='wild'] .ansi-title__set[data-set='wild'] {
 [data-piece='bubble'] .p-os {
     opacity: 0.55;
 }
+/* Lettering v2 bubble (letters.ts, R106): the ramp above, one band down, under a lifted top band
+   (p-f9, which the original never draws), and its 3D opaque over the backdrop cloud. */
+[data-piece='bubble'] .p-f9 {
+    fill: color-mix(in oklab, var(--bubble-top) 80%, #fff);
+}
+[data-piece='bubble'][data-look] .p-x2 {
+    fill: color-mix(in oklab, var(--title-x2) 85%, var(--title-ink));
+}
 
 /* ---------- Wall pieces (wall.ts, R32) ---------- */
 /* Painted on the wall at random each visit: placed by wall.ts in free wall inside a section, behind

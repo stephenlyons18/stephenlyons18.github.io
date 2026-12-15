@@ -50,6 +50,8 @@ export interface Piece {
     style?: PieceStyle;
     /** A unit's width ÷ its height when drawn (default 1: square units). */
     aspect?: number;
+    /** Which lettering v2 look drew it (letters.ts, R106); none for the originals. CSS keys on it. */
+    look?: string;
 }
 
 // ─── Deterministic randomness ────────────────────────────────────────────────

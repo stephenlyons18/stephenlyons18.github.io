@@ -17,6 +17,8 @@
  * piece. Rules: docs/ART_DIRECTION.md.
  */
 import { renderBubble } from './bubble';
+import { LETTERING, type Lettering } from '../../data/lettering';
+import { addCloud, addOverspray, addSparkles } from './finish';
 import { GLYPH_HEIGHT, glyphFor, pieceChars } from './font';
 import {
     BANDS,
@@ -31,6 +33,8 @@ import {
     type PieceClass,
     type PieceStyle,
 } from './grid';
+import { renderLetters, type LetterOptions } from './letters';
+import { N8, at, cutCorners, holes, mask, ring, set, union, type Mask } from './mask';
 
 export { PIECE_CLASSES, type Piece, type PieceClass, type PieceStyle } from './grid';
 
@@ -71,6 +75,9 @@ export interface PieceOptions {
     leet?: boolean;
     /** Bubble only: slashed zeros (leet wall words) instead of the original's plain 0. */
     slashedZero?: boolean;
+    /** The lettering look (R106): `classic` is the original renderer for the style; the others are
+     *  lettering v2 (letters.ts). Defaults to the site's choice in src/data/lettering.ts. */
+    look?: Lettering['bubble'] | Lettering['wild'];
 }
 
 const DEFAULTS: Required<PieceOptions> = {
@@ -92,78 +99,8 @@ const DEFAULTS: Required<PieceOptions> = {
     cloud: 5,
     leet: false,
     slashedZero: true,
+    look: 'classic',
 };
-
-// ─── Small bitmap helpers (a Mask is a w × h grid of 0/1) ───────────────────
-
-interface Mask {
-    w: number;
-    h: number;
-    d: Uint8Array;
-}
-const mask = (w: number, h: number): Mask => ({ w, h, d: new Uint8Array(w * h) });
-const at = (m: Mask, x: number, y: number) =>
-    x >= 0 && y >= 0 && x < m.w && y < m.h ? m.d[y * m.w + x]! : 0;
-const set = (m: Mask, x: number, y: number, v = 1) => {
-    if (x >= 0 && y >= 0 && x < m.w && y < m.h) m.d[y * m.w + x] = v;
-};
-const N4 = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-] as const;
-const N8 = [...N4, [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
-
-/** Cells next to `m` (by the given neighbourhood) that aren't in it. */
-function ring(m: Mask, nb: readonly (readonly [number, number])[]): Mask {
-    const r = mask(m.w, m.h);
-    for (let y = 0; y < m.h; y++)
-        for (let x = 0; x < m.w; x++)
-            if (!at(m, x, y) && nb.some(([dx, dy]) => at(m, x + dx, y + dy))) set(r, x, y);
-    return r;
-}
-const union = (a: Mask, b: Mask): Mask => {
-    const r = mask(a.w, a.h);
-    for (let i = 0; i < r.d.length; i++) r.d[i] = a.d[i]! | b.d[i]!;
-    return r;
-};
-
-/** Holes: empty cells not reachable from the border without crossing `m` (counters of A, O, 4…). */
-function holes(m: Mask): Mask {
-    const seen = mask(m.w, m.h);
-    const stack: [number, number][] = [];
-    for (let x = 0; x < m.w; x++) stack.push([x, 0], [x, m.h - 1]);
-    for (let y = 0; y < m.h; y++) stack.push([0, y], [m.w - 1, y]);
-    while (stack.length) {
-        const [x, y] = stack.pop()!;
-        if (x < 0 || y < 0 || x >= m.w || y >= m.h || at(seen, x, y) || at(m, x, y)) continue;
-        set(seen, x, y);
-        for (const [dx, dy] of N4) stack.push([x + dx, y + dy]);
-    }
-    const r = mask(m.w, m.h);
-    for (let i = 0; i < r.d.length; i++) r.d[i] = !m.d[i] && !seen.d[i] ? 1 : 0;
-    return r;
-}
-
-/**
- * Remove convex corner units: a filled cell whose two orthogonal outward neighbours (e.g. up and
- * left) are both empty. `corners` picks which of the four corner kinds are cut.
- */
-function cutCorners(m: Mask, corners: ('tl' | 'tr' | 'bl' | 'br')[]): Mask {
-    const r: Mask = { ...m, d: m.d.slice() };
-    const dirs = { tl: [-1, -1], tr: [1, -1], bl: [-1, 1], br: [1, 1] } as const;
-    for (let y = 0; y < m.h; y++)
-        for (let x = 0; x < m.w; x++) {
-            if (!at(m, x, y)) continue;
-            for (const k of corners) {
-                const [dx, dy] = dirs[k];
-                if (!at(m, x + dx, y) && !at(m, x, y + dy) && !at(m, x + dx, y + dy))
-                    set(r, x, y, 0);
-            }
-        }
-    return r;
-}
 
 // ─── Letters ─────────────────────────────────────────────────────────────────
 
@@ -280,6 +217,25 @@ const LEGS = new Set(['A', 'R', 'K', 'X']);
 
 export function renderPiece(text: string, opts: PieceOptions = {}): Piece {
     const style = opts.style ?? 'wild';
+    const look = opts.look ?? LETTERING[style];
+    if (look !== 'classic') {
+        // Lettering v2: the look sets the letterforms; callers keep their say over the extras.
+        const keys = [
+            'seed',
+            'leet',
+            'slashedZero',
+            'drips',
+            'dripMax',
+            'sparkles',
+            'overspray',
+            'cloud',
+            'blades',
+            'arrow',
+        ] as const;
+        const pass: LetterOptions = {};
+        for (const k of keys) if (opts[k] !== undefined) Object.assign(pass, { [k]: opts[k] });
+        return renderLetters(text, look, pass);
+    }
     if (style === 'bubble') {
         // The original generator's options, where given (its drips are counted in cells).
         const { seed, drips, dripMax, overspray, slashedZero, leet } = opts;
@@ -447,131 +403,11 @@ export function renderPiece(text: string, opts: PieceOptions = {}): Piece {
         }
     }
 
-    // 6. Sparkles: small 4-point stars in clear space near the piece's corners and top edge.
-    // A 4-point star: long vertical arms, shorter horizontal ones, an open centre glint.
-    const STAR = [
-        [0, -3],
-        [0, -2],
-        [0, -1],
-        [-2, 0],
-        [-1, 0],
-        [1, 0],
-        [2, 0],
-        [0, 1],
-        [0, 2],
-        [0, 3],
-    ];
-    const clear = (x: number, y: number) => {
-        for (let dy = -3; dy <= 3; dy++)
-            for (let dx = -3; dx <= 3; dx++) if (get(x + dx, y + dy)) return false;
-        return x > 2 && y > 2 && x < W - 3 && y < H - 3;
-    };
-    let placed = 0;
-    for (let t = 0; t < 400 && placed < o.sparkles; t++) {
-        // Bias to the top-right and bottom-left, where graffiti stars usually sit.
-        const corner = placed % 2 === 0;
-        const x = Math.floor(corner ? W * (0.55 + rand() * 0.45) : rand() * W * 0.45);
-        const y = Math.floor(corner ? rand() * H * 0.45 : H * (0.45 + rand() * 0.4));
-        if (!clear(x, y)) continue;
-        // Only near the piece (within 6u of something), so stars belong to it.
-        let near = false;
-        for (let dy = -6; dy <= 6 && !near; dy++)
-            for (let dx = -6; dx <= 6 && !near; dx++) if (solid(x + dx, y + dy)) near = true;
-        if (!near) continue;
-        for (const [dx, dy] of STAR) put(x + dx!, y + dy!, C['p-sp']);
-        placed++;
-    }
-
-    // 6b. Backdrop cloud: a soft-edged blob a few units round the whole piece, its edge scalloped,
-    //     with bubbles spraying off it, behind everything (MUSTER, SHAPER): depth for the piece.
-    if (o.cloud > 0) {
-        // Distance to the piece, by a two-pass chamfer transform (3 straight, 4 diagonal ≈ 3√2):
-        // linear in the canvas, so it is cheap enough to run in the browser for the wall (R32).
-        const INF = 1 << 14;
-        const dist = new Uint16Array(W * H);
-        for (let i = 0; i < W * H; i++) dist[i] = cells[i] ? 0 : INF;
-        const relax = (i: number, j: number, c: number) => {
-            if (dist[j]! + c < dist[i]!) dist[i] = dist[j]! + c;
-        };
-        for (let y = 0; y < H; y++)
-            for (let x = 0; x < W; x++) {
-                const i = y * W + x;
-                if (x > 0) relax(i, i - 1, 3);
-                if (y > 0) {
-                    relax(i, i - W, 3);
-                    if (x > 0) relax(i, i - W - 1, 4);
-                    if (x < W - 1) relax(i, i - W + 1, 4);
-                }
-            }
-        for (let y = H - 1; y >= 0; y--)
-            for (let x = W - 1; x >= 0; x--) {
-                const i = y * W + x;
-                if (x < W - 1) relax(i, i + 1, 3);
-                if (y < H - 1) {
-                    relax(i, i + W, 3);
-                    if (x < W - 1) relax(i, i + W + 1, 4);
-                    if (x > 0) relax(i, i + W - 1, 4);
-                }
-            }
-        const ph = [rand() * 6.28, rand() * 6.28, rand() * 6.28];
-        const r = (x: number) =>
-            o.cloud *
-            (0.55 +
-                0.25 * Math.sin(x / 5 + ph[0]!) +
-                0.15 * Math.sin(x / 2.3 + ph[1]!) +
-                0.05 * Math.sin(x / 1.1 + ph[2]!));
-        const cloud: number[] = [];
-        for (let y = 0; y < H; y++)
-            for (let x = 0; x < W; x++) {
-                const i = y * W + x;
-                if (!cells[i] && dist[i]! <= 3 * r(x)) cloud.push(i);
-            }
-        for (const i of cloud) cells[i] = C['p-bg'];
-        // Bubbles: small discs just off the cloud's edge.
-        const disc = (px: number, py: number, rad: number) => {
-            for (let dy = -rad; dy <= rad; dy++)
-                for (let dx = -rad; dx <= rad; dx++)
-                    if (dx * dx + dy * dy <= rad * rad + rad && !get(px + dx, py + dy))
-                        put(px + dx, py + dy, C['p-bg']);
-        };
-        let made = 0;
-        for (let t = 0; t < 600 && made < Math.max(4, Math.round(W / 18)); t++) {
-            const x = 2 + Math.floor(rand() * (W - 4));
-            const y = 2 + Math.floor(rand() * (H - 4));
-            const rad = 1 + Math.floor(rand() * 2);
-            let near = false;
-            let far = true;
-            for (let dy = -rad - 3; dy <= rad + 3; dy++)
-                for (let dx = -rad - 3; dx <= rad + 3; dx++) {
-                    const v = get(x + dx, y + dy);
-                    if (v === C['p-bg']) near = true;
-                    if (v && v !== C['p-bg'] && Math.abs(dx) <= rad + 1 && Math.abs(dy) <= rad + 1)
-                        far = false;
-                }
-            if (!near || !far || get(x, y)) continue;
-            disc(x, y, rad);
-            made++;
-        }
-    }
-
-    // 7. Overspray: single-unit mist 2–3u out from the piece, never touching it.
-    if (o.overspray > 0) {
-        const mist: [number, number][] = [];
-        for (let y = 0; y < H; y++)
-            for (let x = 0; x < W; x++) {
-                if (get(x, y)) continue;
-                let d1 = false;
-                let d3 = false;
-                for (let dy = -3; dy <= 3; dy++)
-                    for (let dx = -3; dx <= 3; dx++) {
-                        if (!get(x + dx, y + dy)) continue;
-                        if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) d1 = true;
-                        d3 = true;
-                    }
-                if (!d1 && d3 && rand() < o.overspray) mist.push([x, y]);
-            }
-        for (const [x, y] of mist) put(x, y, C['p-os']);
-    }
+    // 6. Sparkles, 6b. the backdrop cloud, 7. overspray (finish.ts, shared with letters.ts).
+    const cv = { cells, W, H };
+    addSparkles(cv, o.sparkles, rand);
+    if (o.cloud > 0) addCloud(cv, o.cloud, rand);
+    if (o.overspray > 0) addOverspray(cv, o.overspray, rand);
 
     // 8. Trim to the painted box.
     return trim({ w: W, h: H, cells, style: 'wild' });
@@ -688,6 +524,7 @@ export function pieceToSvg(p: Piece, opts: PieceSvgOptions = {}): string {
         viewBox: `0 0 ${p.w} ${p.h}`,
         'shape-rendering': 'crispEdges',
         ...(p.style && { 'data-piece': p.style }),
+        ...(p.look && { 'data-look': p.look }),
         ...(ratio && { preserveAspectRatio: 'none' }),
         ...opts.attrs,
         ...(style && { style }),

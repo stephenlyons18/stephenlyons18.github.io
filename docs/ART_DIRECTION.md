@@ -126,7 +126,31 @@ avatar stays bubble.
     sides was tried and rejected (white blocks under the T's bar and the P's bowl, squared S corners). The
     **I** is a full-width capital (serifs as wide as a letter): the old 4-wide I read as a lump, a plain
     bar as an l.
-  - Pieces are drawn as an **inline SVG of those cells** (`pieceToSvg`: one `<path>` per colour class,
+  - **Lettering v2 (R106, user request 2026-12-15:** clearer, more readable lettering in both styles,
+    options to choose from, the originals kept). `src/data/lettering.ts` (`LETTERING`) picks one look per
+    style, and every title, the hero, the 404, the menu's "SL", the wall pieces and `og.png` follow it.
+    `classic` is the original (`bubble.ts` / the wildstyle above), kept exactly: unit tests lock its cells,
+    so going back is that one line. The new looks share one engine (`letters.ts`) and a new font:
+    - **Font** (`font2.ts`): 10 rows, 2-pixel stems, counters at least 3 pixels wide, a wide T (so it never
+      reads as an I), and look-alikes kept apart (0/O, 1/I, 5/S). Drawn at 2 units a pixel on square units.
+    - **Shared:** letters painted last → first, so the first letter's ink line and white outline lie over
+      the next (the overlap); a dark ink line round each letter and in the slots between its strokes (open
+      notches stay dark, never white); drips only off a letter's true bottom edge, never into a counter or
+      side by side; sparkles; and **the wildstyle backdrop cloud on both styles** (the user found
+      wildstyle's shading much better than bubble's and asked for them to match).
+    - **Bubble `block` / `round`:** lean 1 per 8 rows, a 0–1 bounce, a 2-unit white outline kept off each
+      letter's glyph box (R33's rule, so the T's underside and Y's sides show the wall), 4-unit violet 3D
+      kept out of the glyph boxes too, a glint per letter, and a ten-band ramp `--title-top` →
+      `--title-bottom` (`[data-look]` rules in `global.css`). `round` cuts every corner twice and softens
+      the inside ones. A cast shadow from one letter onto the next was tried and dropped: it read as dirt.
+    - **Wildstyle `clean` / `burner`:** chamfered corners, lean 1 per 6, a 1-unit white ring per letter, 5-unit
+      striped 3D, a swoosh off the first letter and an arrow off the last. `clean` splits letters by tone
+      only; `burner` adds the dark break lines (same R37 rules) and blades, which grow only off a stem's top
+      (H, N, U), never off a bar (E, T, S), where they read as accents.
+    - **Cost**, with `round` + `clean`: the home page +38 KB raw (+9 KB gzipped), other pages +3–6 KB, the
+      wall pool +25 KB (+6 KB gzipped). Snapping the cloud to 2×2 blocks saved a third of it but left a
+      ragged, patchy edge, so it was dropped. Budgets were raised in R106; lower them if `classic` comes back.
+: one `<path>` per colour class,
     `crispEdges`), not as text: the art font's blocks are 1.32em tall on a 1em row, so half blocks can't land
     on the grid as glyphs. Same cells, exact halves, no seams, and about 20 paths instead of thousands of spans.
     Still build-time, `aria-hidden` and themed by class.
@@ -190,7 +214,7 @@ avatar stays bubble.
     so the card or divider crossing the middle 30% of the screen gets its hover state (`.is-focus`: lift, skin,
     drips pouring) as it arrives and lets go as it leaves (`fx.ts`, one IntersectionObserver). Taps don't
     trigger it.
-- **Headers** (`AnsiTitle.astro`, `piece.ts`): bubble (the original look) for the hero, its subheader, the
+- **Headers** (`AnsiTitle.astro`, `piece.ts`, in the look `LETTERING` picks): bubble for the hero, its subheader, the
   page titles, the 404 and the "SL" avatar. Long titles stack into 2 (or up to `lines`) balanced lines by container query when one line
   would drop below a legible unit size; only the last line keeps the arrow.
   With the accessibility menu's **Plain headings**, the art hides and its real heading shows instead: Press Start 2P,

@@ -40,7 +40,7 @@ export function findTheme(name: string): Theme | undefined {
 
 export type TitleStyle = 'bubble' | 'wild';
 export const TITLE_STYLES: { id: TitleStyle; label: string; desc: string; aliases: string[] }[] = [
-    { id: 'bubble', label: 'Bubble', desc: 'the original pixel bubble letters', aliases: [] },
+    { id: 'bubble', label: 'Bubble', desc: 'pixel bubble letters', aliases: [] },
     {
         id: 'wild',
         label: 'Wildstyle',

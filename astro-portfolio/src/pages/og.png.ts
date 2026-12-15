@@ -41,11 +41,21 @@ const COLORS: Partial<Record<PieceClass, string>> = {
     'p-os': mix('#b99cff', BG, 0.45),
 };
 
+// Lettering v2 bubble (R106, global.css): the original's ramp under a lifted top band (p-f9), its
+// 3D opaque, sparkles white and the backdrop cloud.
+const COLORS_V2: Partial<Record<PieceClass, string>> = {
+    ...COLORS,
+    'p-f9': mix(TOP, '#ffffff', 0.2),
+    'p-x2': mix('#3b2385', '#060914', 0.15),
+    'p-sp': '#ffffff',
+    'p-bg': mix(BG, TOP, 0.24),
+};
+
 /** A piece placed at (x, y), scaled to `width` px. Returns its SVG and drawn height. */
 const place = (p: Piece, x: number, y: number, width: number) => {
     const h = (width / (p.w * (p.aspect ?? 1))) * p.h;
     const svg = pieceToSvg(p, {
-        colors: COLORS,
+        colors: p.look ? COLORS_V2 : COLORS,
         attrs: { x: String(x), y: String(y), width: String(width), height: h.toFixed(1) },
     });
     return { svg, h };
