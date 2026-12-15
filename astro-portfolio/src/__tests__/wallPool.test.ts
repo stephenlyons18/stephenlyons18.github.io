@@ -63,8 +63,8 @@ describe('wall pool (src/lib/ansi/wallPool.ts)', () => {
     });
 
     test('small enough to fetch once and cache (< 110 KB raw)', () => {
-        // R106: lettering v2 (ink lines, and bubble's backdrop cloud) took it from 82 KB to ~105 KB
-        // raw, ~21 KB gzipped. Fetched once on idle and cached across pages.
+        // R106: lettering v2 (ink lines, and bubble's backdrop cloud) took it from 82 KB to ~100 KB
+        // raw, ~20 KB gzipped. Fetched once on idle and cached across pages.
         expect(JSON.stringify(pool).length).toBeLessThan(110_000);
     });
 });

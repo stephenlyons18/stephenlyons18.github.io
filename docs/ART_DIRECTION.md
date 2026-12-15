@@ -138,17 +138,17 @@ avatar stays bubble.
       notches stay dark, never white); drips only off a letter's true bottom edge, never into a counter or
       side by side; sparkles; and **the wildstyle backdrop cloud on both styles** (the user found
       wildstyle's shading much better than bubble's and asked for them to match).
-    - **Bubble `block` / `round`:** lean 1 per 8 rows, a 0–1 bounce, a 2-unit white outline kept off each
-      letter's glyph box (R33's rule, so the T's underside and Y's sides show the wall), 4-unit violet 3D
-      kept out of the glyph boxes too, a glint per letter, and a ten-band ramp `--title-top` →
-      `--title-bottom` (`[data-look]` rules in `global.css`). `round` cuts every corner twice and softens
+    - **Bubble `block` / `round`:** lean 1 per 8 rows, a 0–1 bounce, each letter's whole glyph box dark like
+      its counters (so the T's underside and the 4's corner never show the cloud; user review 2026-12-15)
+      inside a 2-unit white outline, 4-unit violet 3D kept out of the glyph boxes too, a glint per letter,
+      and the original's `--bubble-top` → `--bubble-bottom` ramp under a lifted top band. `round` cuts every corner twice and softens
       the inside ones. A cast shadow from one letter onto the next was tried and dropped: it read as dirt.
     - **Wildstyle `clean` / `burner`:** chamfered corners, lean 1 per 6, a 1-unit white ring per letter, 5-unit
       striped 3D, a swoosh off the first letter and an arrow off the last. `clean` splits letters by tone
       only; `burner` adds the dark break lines (same R37 rules) and blades, which grow only off a stem's top
       (H, N, U), never off a bar (E, T, S), where they read as accents.
-    - **Cost**, with `round` + `clean`: the home page +33 KB raw (+8 KB gzipped), other pages +3–5 KB, the
-      wall pool +23 KB (+5 KB gzipped). Bubble reuses the original's ramp classes one band down (the
+    - **Cost**, with `round` + `clean`: the home page +25 KB raw (+6 KB gzipped), other pages +3–4 KB, the
+      wall pool +18 KB (+4 KB gzipped). Bubble reuses the original's ramp classes one band down (the
       lifted top band is `p-f9`), so the CSS grows by two rules. Snapping the cloud to 2×2 blocks saved a third of it but left a
       ragged, patchy edge, so it was dropped. Budgets were raised in R106; lower them if `classic` comes back.
 : one `<path>` per colour class,
