@@ -88,6 +88,27 @@ describe('font2 (the v2 skeleton)', () => {
 });
 
 describe('lettering v2 looks (letters.ts)', () => {
+    test('bubble: every glyph box is dark inside its outline, so the cloud never shows through a letter', () => {
+        // T, 4, 7, L, Y and J have open sides; they must read like the counters, not the cloud.
+        for (const name of ['block', 'round'] as const)
+            for (const word of ['Contact', '404', 'Lyons', 'Projects', 'T7J']) {
+                const p = renderLetters(word, name, { cloud: 5 });
+                for (let y = 0; y < p.h; y++)
+                    for (let x = 0; x < p.w; x++) {
+                        if (cls(p, x, y) !== 'p-ik') continue;
+                        for (const [dx, dy] of [
+                            [1, 0],
+                            [-1, 0],
+                            [0, 1],
+                            [0, -1],
+                        ] as const)
+                            expect(cls(p, x + dx, y + dy), `${name} ${word} @${x},${y}`).not.toBe(
+                                'p-bg',
+                            );
+                    }
+            }
+    });
+
     test('the site uses a v2 look or the original for each style, and renderPiece follows it', () => {
         for (const style of ['bubble', 'wild'] as const) {
             const look = LETTERING[style];

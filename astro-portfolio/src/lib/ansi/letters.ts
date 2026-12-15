@@ -257,6 +257,7 @@ function buildLetter(
     let slot = slots(m);
     let box = mask(m.w, m.h);
     for (let y = PAD; y < PAD + LH; y++) for (let x = PAD; x < PAD + gw; x++) set(box, x, y);
+    if (o.shape === 'round') box = cutCorners(cutCorners(box, [...all]), [...all]);
 
     if (o.style === 'wild') {
         // Blades: a tapered flare off the top of a right-hand stem (H, N, M, U…), 4u thick where it
@@ -390,7 +391,13 @@ export function renderLetters(text: string, name: LookName, opts: LetterOptions 
     const placed = [...letters.keys()].reverse().map((li) => {
         const l = letters[li]!;
         const f = l.fill;
-        const hole = l.slot;
+        // Bubble: the whole glyph box is dark, as the letter's counters are, so every open side (the
+        // T's underside, the 4's and 7's corners) reads the same as a counter, never the cloud.
+        let hole = l.slot;
+        if (o.outline === 'box') {
+            hole = union(hole, l.box);
+            for (let i = 0; i < hole.d.length; i++) if (f.d[i]) hole.d[i] = 0;
+        }
         const ink = union(ring(f, N8), hole);
         // Wildstyle: a 1u white ring round the letter and its ink, open sides included. Bubble: a
         // thicker ring kept off the letter's own glyph box (the original's rule, R33), so the T's
