@@ -24,10 +24,24 @@ describe('wall pool (src/lib/ansi/wallPool.ts)', () => {
         }
     });
 
-    test('the wall gets the title lettering fixes (R38): no bubble seams, caps except leet', () => {
-        // R34: bubble pieces carry no dark overlap seams (ink is wildstyle's).
-        for (const p of pool.filter((x) => x.style === 'bubble'))
-            expect(p.svg, p.word).not.toContain('p-ik');
+    test('the wall gets the title lettering (R38, R106): caps except leet', () => {
+        // The pieces are the titles' renderer with wall options, so they match the titles.
+        for (const p of pool)
+            expect(p.svg, p.word).toBe(
+                pieceToSvg(
+                    renderPiece(p.word, {
+                        style: p.style,
+                        seed: hash(`wall:${p.word}`) % 1000,
+                        overspray: 0,
+                        sparkles: 1,
+                        dripMax: 7,
+                        slashedZero: true,
+                        leet: true,
+                        cloud: 3,
+                    }),
+                    { attrs: { focusable: 'false' } },
+                ),
+            );
         // R36: only the leet word keeps its lowercase r; everything else is drawn in caps.
         for (const w of WALL_WORDS)
             expect(pieceChars(w, true).join(''), w).toBe(w === 'r00t' ? 'r00T' : w.toUpperCase());
@@ -54,7 +68,9 @@ describe('wall pool (src/lib/ansi/wallPool.ts)', () => {
         }
     });
 
-    test('small enough to fetch once and cache (< 100 KB raw)', () => {
-        expect(JSON.stringify(pool).length).toBeLessThan(100_000);
+    test('small enough to fetch once and cache (< 110 KB raw)', () => {
+        // R106: lettering v2 (ink lines, and bubble's backdrop cloud) took it from 82 KB to ~100 KB
+        // raw, ~20 KB gzipped. Fetched once on idle and cached across pages.
+        expect(JSON.stringify(pool).length).toBeLessThan(110_000);
     });
 });

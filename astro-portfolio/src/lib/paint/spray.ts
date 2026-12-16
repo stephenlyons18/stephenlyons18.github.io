@@ -48,13 +48,18 @@ export interface Cap {
     /** Square instead of round (Chebyshev distance). */
     square?: boolean;
     /**
-     * A flat chisel cap: the spray is an ellipse this many times as
-     * thin as it is long, its long axis on the / diagonal, so the line is thick or thin with the
-     * direction of the stroke.
+     * A flat chisel cap: the spray is an ellipse this many times as thin as it is long, its long
+     * axis along the nib (45°, the / diagonal, unless turned: R101), so the line is thick or thin
+     * with the direction of the stroke.
      */
     chisel?: number;
     /** A pen: each pass lays coverage directly instead of building up over time. */
     pen?: boolean;
+    /**
+     * How fast its paint builds up to the full colour (R105), × BUILD_GAIN: a tight jet lands dense
+     * and rich, a wide mist light, big droplets rich, and a pen is opaque at once.
+     */
+    build: number;
     /** Paint per cell at distance d (0 centre, 1 the ring) for one pass; `rnd` is 0..1. */
     profile(d: number, rnd: () => number): number;
 }
@@ -69,28 +74,37 @@ const hard = (d: number, solid: number, edge: number) =>
  */
 export const CAP_PROFILES: Record<CapId, Cap> = {
     // A needle: one hard line of cells, heavy.
-    needle: { flow: 9, reach: 1, profile: (d, rnd) => hard(d, 0.6, 1) * (0.8 + 0.4 * rnd()) },
+    needle: {
+        flow: 9,
+        reach: 1,
+        build: 1,
+        profile: (d, rnd) => hard(d, 0.6, 1) * (0.8 + 0.4 * rnd()),
+    },
     // Skinny: a crisp line, a little dithered edge.
     skinny: {
         flow: 7,
+        build: 1,
         reach: 1.1,
         profile: (d, rnd) => (d < 1.1 ? Math.exp(-d * d * 2.5) * (0.7 + 0.6 * rnd()) : 0),
     },
     // Soft: a round cone of droplets, dense core, a speckled falloff past the ring.
     soft: {
         flow: 5,
+        build: 1,
         reach: 1.35,
         profile: (d, rnd) => Math.exp(-d * d * 2.2) * (0.35 + 1.3 * rnd()),
     },
     // Fat: even coverage across the ring, then a short clean edge.
     fat: {
         flow: 5,
+        build: 0.6,
         reach: 1.15,
         profile: (d, rnd) => hard(d, 0.85, 1.15) * (0.75 + 0.5 * rnd()),
     },
     // Jumbo: a wide flat core at high output, then a long misty overspray.
     jumbo: {
         flow: 16,
+        build: 0.7,
         reach: 1.5,
         profile: (d, rnd) =>
             (d < 0.75 ? 1 : Math.exp(-(((d - 0.75) / 0.3) ** 2))) * (0.6 + 0.8 * rnd()) +
@@ -99,6 +113,7 @@ export const CAP_PROFILES: Record<CapId, Cap> = {
     // Chisel: a flat slot with a hard edge.
     chisel: {
         flow: 6,
+        build: 1.2,
         reach: 1.05,
         chisel: 0.22,
         profile: (d, rnd) => hard(d, 0.8, 1.05) * (0.75 + 0.5 * rnd()),
@@ -106,11 +121,12 @@ export const CAP_PROFILES: Record<CapId, Cap> = {
     // Splatter: sparse heavy flecks: few cells, lots of paint each (they're what runs first).
     splatter: {
         flow: 5,
+        build: 2,
         reach: 1.5,
         profile: (d, rnd) => (rnd() < 0.07 * (1.1 - d * 0.6) ? 6 + 6 * rnd() : 0),
     },
     // A pixel pen: every cell of the square goes solid at once.
-    block: { flow: 6, reach: 1, square: true, pen: true, profile: () => 1 },
+    block: { flow: 6, reach: 1, square: true, pen: true, build: 20, profile: () => 1 },
 };
 
 /** The radius flow is tuned at (the default soft cap, ~3 cells). */
@@ -129,12 +145,24 @@ export function capFlow(r: number, cap?: Cap): { cover: number; wet: number } {
     return { cover: k, wet: Math.sqrt(k) };
 }
 
-/** A cell's distance from the cap's centre in radii (1 = on the ring). */
-export function capDist(cap: Cap, dx: number, dy: number, size: number): number {
+/** The chisel nib's angle by default: 45°, the / diagonal. */
+export const NIB_ANGLE = 45;
+
+/** An angle as the nib sees it: whole degrees, 0–179 (a nib turned 180° is the same nib). */
+export const normalAngle = (a: number) => ((Math.round(a) % 180) + 180) % 180;
+
+/**
+ * A cell's distance from the cap's centre in radii (1 = on the ring). A chisel's nib lies at
+ * `angle` degrees, counter-clockwise from the horizontal as seen on screen (R101).
+ */
+export function capDist(cap: Cap, dx: number, dy: number, size: number, angle = NIB_ANGLE): number {
     if (cap.square) return Math.max(Math.abs(dx), Math.abs(dy)) / Math.max(1, size);
     if (cap.chisel) {
-        const u = (dx - dy) * Math.SQRT1_2; // along the nib (/)
-        const v = (dx + dy) * Math.SQRT1_2;
+        const a = (angle * Math.PI) / 180;
+        const c = Math.cos(a);
+        const sn = Math.sin(a);
+        const u = dx * c - dy * sn; // along the nib (y is down on screen)
+        const v = dx * sn + dy * c;
         return Math.hypot(u, v / cap.chisel) / size;
     }
     return Math.hypot(dx, dy) / size;
@@ -143,6 +171,34 @@ export function capDist(cap: Cap, dx: number, dy: number, size: number): number 
 /** The radius a cap actually reaches in cells (Block's size 1 is one cell, size 2 is 3 × 3). */
 export function capExtent(cap: Cap, size: number, far = 0): number {
     return cap.square ? size - 1 : Math.max(1, Math.ceil(size * (cap.reach + 0.4 * far)));
+}
+
+/**
+ * The cells a stamp can touch, with their distances, cached per cap, size and mist (R94): a stamp
+ * used to compute a distance for every cell of its square box, every time; a jumbo cap at full width
+ * tests ~8,600 cells to hit ~6,500. Packed [dx, dy, d] triplets, **bottom row first**. The same cells
+ * in the same order as before, so the same random draws give the same paint.
+ */
+const stampCells = new WeakMap<Cap, Map<string, Float64Array>>();
+function cellsOf(cap: Cap, size: number, mist: number, angle: number): Float64Array {
+    let byKey = stampCells.get(cap);
+    if (!byKey) stampCells.set(cap, (byKey = new Map()));
+    const key = `${size}|${mist}|${angle}`;
+    let cells = byKey.get(key);
+    if (cells) return cells;
+    const R = capExtent(cap, size, mist);
+    const reach = cap.reach + 0.4 * mist;
+    const out: number[] = [];
+    for (let dy = R; dy >= -R; dy--)
+        for (let dx = -R; dx <= R; dx++) {
+            const d = capDist(cap, dx, dy, size, angle);
+            if (!cap.square && d > reach) continue;
+            out.push(dx, dy, d);
+        }
+    // A few sizes (and nib angles) per cap are in use at a time (the width slider has ten steps).
+    if (byKey.size > 48) byKey.clear();
+    byKey.set(key, (cells = Float64Array.from(out)));
+    return cells;
 }
 
 /**
@@ -156,18 +212,45 @@ export function stamp(
     rnd: () => number,
     fn: (dx: number, dy: number, w: number) => void,
     far = 0,
+    angle = NIB_ANGLE,
 ): void {
     const mist = cap.pen || cap.square ? 0 : far;
-    const R = capExtent(cap, size, mist);
-    const reach = cap.reach + 0.4 * mist;
-    for (let dy = R; dy >= -R; dy--)
-        for (let dx = -R; dx <= R; dx++) {
-            const d = capDist(cap, dx, dy, size);
-            if (!cap.square && d > reach) continue;
-            let w = cap.profile(d, rnd);
-            if (mist && rnd() < 0.06 * mist) w += 0.3;
-            if (w > 0) fn(dx, dy, w);
-        }
+    // Only a chisel has a nib to turn: every other cap shares one set of cells.
+    const cells = cellsOf(cap, size, mist, cap.chisel ? normalAngle(angle) : NIB_ANGLE);
+    for (let i = 0; i < cells.length; i += 3) {
+        let w = cap.profile(cells[i + 2]!, rnd);
+        if (mist && rnd() < 0.06 * mist) w += 0.3;
+        if (w > 0) fn(cells[i]!, cells[i + 1]!, w);
+    }
+}
+
+/**
+ * Can pressure (R94). An aerosol's propellant cools as it boils off, and a colder can has less
+ * pressure: a long continuous spray comes out weaker and starts to sputter (droplets instead of a
+ * fine mist), and it recovers while the button is up. Writers pulse the cap for that reason.
+ *
+ * Modelled as `chill`: seconds of spray, bleeding off with time constant COOL.RECOVER while not
+ * spraying. The first COOL.GRACE seconds cost nothing; past that the output falls COOL.RATE a
+ * second, to COOL.MIN.
+ */
+export const COOL = { GRACE: 2.5, RATE: 0.06, MIN: 0.62, RECOVER: 1 } as const;
+
+/** Chill after `dt` seconds, spraying or not. */
+export function chillAfter(chill: number, dt: number, spraying: boolean): number {
+    return spraying ? chill + dt : chill * Math.exp(-dt / COOL.RECOVER);
+}
+
+/** Output (× flow) for a can this chilled: 1 when warm, COOL.MIN at the coldest. */
+export function pressure(chill: number): number {
+    return Math.max(COOL.MIN, 1 - COOL.RATE * Math.max(0, chill - COOL.GRACE));
+}
+
+/**
+ * Sputter at an output: the chance a cell's droplets drop out of a pass (0 until the output falls
+ * below 0.9, then up to ~0.3 at the coldest). A dropout's paint comes out as the odd heavy spit.
+ */
+export function sputter(p: number): number {
+    return Math.max(0, (0.9 - p) / (0.9 - COOL.MIN)) * 0.3;
 }
 
 /** `#rgb` / `#rrggbb` (any case, `#` optional) → `#rrggbb`, or null. */
@@ -275,4 +358,35 @@ export function cellsToSvg(
             py = y;
         }
     return `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 ${n} ${nh}" aria-hidden="true" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
+}
+
+/**
+ * The paint menu's nib dial (R101), in whole cells on a 15 × 15 grid centred on 0: the ring round
+ * it, and the nib as a two-cell-thick bar at `angle`. SVG path data, `M x y h1 v1 h-1 z` per cell.
+ */
+export const DIAL_R = 7;
+export function dialRing(): string {
+    let d = '';
+    for (let y = -DIAL_R; y <= DIAL_R; y++)
+        for (let x = -DIAL_R; x <= DIAL_R; x++) {
+            const r = Math.hypot(x, y);
+            // Every other cell of the ring: a dotted dial, like the spray cursor.
+            if (r > DIAL_R - 0.5 && r <= DIAL_R + 0.5 && (x + y) % 2 === 0)
+                d += `M${x - 0.5} ${y - 0.5}h1v1h-1z`;
+        }
+    return d;
+}
+export function nibPath(angle: number): string {
+    const a = (angle * Math.PI) / 180;
+    const [c, s] = [Math.cos(a), -Math.sin(a)];
+    const cells = new Set<string>();
+    for (let t = -(DIAL_R - 1.5); t <= DIAL_R - 1.5; t += 0.25)
+        for (const w of [-0.35, 0.35])
+            cells.add(`${Math.round(t * c - w * s)},${Math.round(t * s + w * c)}`);
+    let d = '';
+    for (const k of cells) {
+        const [x, y] = k.split(',').map(Number) as [number, number];
+        d += `M${x - 0.5} ${y - 0.5}h1v1h-1z`;
+    }
+    return d;
 }

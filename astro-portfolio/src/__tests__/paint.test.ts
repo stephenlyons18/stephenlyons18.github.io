@@ -31,6 +31,9 @@ import {
     levelOf,
     normalizeHex,
     stamp,
+    dialRing,
+    nibPath,
+    normalAngle,
 } from '../lib/paint/spray';
 import { CELL_BYTES, CHUNK_ROWS, FADE, HOLD, Surface, fadeAt } from '../lib/paint/surface';
 import {
@@ -44,6 +47,7 @@ import {
     terminal,
 } from '../lib/paint/drips';
 import { rng } from '../lib/ansi/grid';
+import { History, MAX_CELLS, MAX_STEPS, Step } from '../lib/paint/undo';
 
 const css = readFileSync(new URL('../styles/global.css', import.meta.url), 'utf8');
 
@@ -466,6 +470,70 @@ function hold(
     return { runs: drips, lowest, speeds };
 }
 
+describe('redraw (R102): what a cell shows changes, it is drawn again', () => {
+    const kept = () => {
+        const s = new Surface(8, 8);
+        s.fading = false;
+        return { s, red: s.colorIndex('#ff0000'), blue: s.colorIndex('#0000ff') };
+    };
+
+    test('solid over solid in another colour, in one frame, is redrawn', () => {
+        const { s, red, blue } = kept();
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        expect(layers(s, 0).get('2,2')).toEqual([15, red, 0, 0]);
+        s.deposit(2, 2, 1.5, 0, blue, 0);
+        expect(layers(s, 0).get('2,2')).toEqual([15, blue, 0, 0]);
+    });
+
+    test('a drip stem over solid paint of another colour is redrawn', () => {
+        const { s, red, blue } = kept();
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        layers(s, 0);
+        s.stem(2, 2, blue, 0);
+        expect(layers(s, 0).get('2,2')).toEqual([15, blue, 0, 0]);
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        expect(layers(s, 0).get('2,2')).toEqual([15, red, 0, 0]);
+    });
+
+    test('undo back to solid paint of another colour is redrawn', () => {
+        const { s, red, blue } = kept();
+        const h = new History();
+        s.deposit(2, 2, 1.5, 0, red, 0);
+        layers(s, 0);
+        s.step = h.begin();
+        s.deposit(2, 2, 1.5, 0, blue, 0);
+        h.end(s.step);
+        s.step = null;
+        expect(layers(s, 0).get('2,2')).toEqual([15, blue, 0, 0]);
+        s.swap(h.undo()!);
+        expect(layers(s, 0).get('2,2')).toEqual([15, red, 0, 0]);
+        s.swap(h.redo()!);
+        expect(layers(s, 0).get('2,2')).toEqual([15, blue, 0, 0]);
+    });
+
+    test('overflow never feeds a run of another colour', () => {
+        const { s, red, blue } = kept();
+        const d = new Drips(s);
+        d.overflow(3, 1, 3, red);
+        d.overflow(3, 1, 3, blue);
+        expect(d.list.map((r) => r.color)).toEqual([red, blue]);
+        d.overflow(4, 1, 1, blue);
+        expect(d.list).toHaveLength(2);
+        expect(d.list[1]!.vol).toBe(4);
+    });
+
+    test('no bead on water: spray could never cover it', () => {
+        const { s, red } = kept();
+        s.texture = { cols: 8, rows: 8, tooth: new Uint8Array(64).fill(255), absorb: 0, speed: 1 };
+        s.texture.tooth[5 * 8 + 3] = 0;
+        s.bead(3, 5, 15, true, red, 0);
+        s.bead(3, 4, 15, true, red, 0);
+        const l = layers(s, 0);
+        expect(l.has('3,5')).toBe(false);
+        expect(l.get('3,4')).toEqual([15, red, 0, 0]);
+    });
+});
+
 describe('drips', () => {
     test('a quick pass never drips; holding still does', () => {
         // A quick pass paints no lower than the spray itself reaches.
@@ -619,5 +687,241 @@ describe('cap icon svg', () => {
             x += Number(w);
         }
         expect([...lit].sort()).toEqual(['0,0', '1,1', '2,0', '2,1', '3,0', '3,1'].sort());
+    });
+});
+
+describe('undo (R98)', () => {
+    /** Every painted cell's visible state, for exact before/after comparisons. */
+    const snap = (s: Surface, now = 0) => {
+        const out: [string, number[]][] = [];
+        for (const c of [...s.chunks.values()].sort((a, b) => a.index - b.index))
+            for (let i = 0; i < c.cover.length; i++) {
+                const m = s.maskOf(c, i, now);
+                const u = s.underOf(c, i, now, m);
+                if (!m && !u) continue;
+                const y = c.index * CHUNK_ROWS + Math.floor(i / s.cols);
+                out.push([`${i % s.cols},${y}`, [m, m ? c.color[i]! : 0, u, u ? c.under[i]! : 0]]);
+            }
+        return out;
+    };
+    const fresh = () => {
+        const s = new Surface(30, 150);
+        s.fading = false;
+        return s;
+    };
+    const stroke = (s: Surface, h: History, color: string, x0: number, y: number, now = 0) => {
+        s.step = h.begin();
+        const c = s.colorIndex(color);
+        for (let x = x0; x < x0 + 8; x++) s.deposit(x, y, 1, 0, c, now);
+        h.end(s.step);
+        s.step = null;
+    };
+
+    test('undo takes one stroke back exactly, and redo puts it back', () => {
+        const s = fresh();
+        const h = new History();
+        stroke(s, h, '#ff0000', 2, 3);
+        const one = snap(s);
+        // Over the first, and across a chunk boundary.
+        stroke(s, h, '#00ff00', 5, 3);
+        stroke(s, h, '#0000ff', 1, CHUNK_ROWS);
+        const three = snap(s);
+        s.swap(h.undo()!);
+        s.swap(h.undo()!);
+        expect(snap(s)).toEqual(one);
+        s.swap(h.redo()!);
+        s.swap(h.redo()!);
+        expect(snap(s)).toEqual(three);
+        expect(h.canRedo).toBe(false);
+    });
+
+    test('a new stroke drops what was undone; a stroke that changed nothing is no step', () => {
+        const s = fresh();
+        const h = new History();
+        stroke(s, h, '#ff0000', 2, 3);
+        stroke(s, h, '#00ff00', 2, 5);
+        s.swap(h.undo()!);
+        expect(h.canRedo).toBe(true);
+        stroke(s, h, '#0000ff', 2, 7);
+        expect(h.canRedo).toBe(false);
+        expect(h.done).toHaveLength(2);
+        s.step = h.begin();
+        s.deposit(-5, -5, 1, 0, 1, 0);
+        h.end(s.step);
+        s.step = null;
+        expect(h.done).toHaveLength(2);
+    });
+
+    test('a run still going when a new stroke is kept becomes part of it (R102)', () => {
+        const s = fresh();
+        const h = new History();
+        const d = new Drips(s);
+        const red = s.colorIndex('#ff0000');
+        s.step = h.begin();
+        s.deposit(10, 5, 1, 0, red, 0);
+        d.overflow(10, 5, 6, red);
+        for (let t = 0; t < 10; t++) d.step(1 / 60, t / 60);
+        h.end(s.step);
+        s.step = null;
+        const first = snap(s);
+        // A second stroke elsewhere while the run goes on: from here the run paints into it.
+        s.step = h.begin();
+        s.deposit(25, 2, 1, 0, s.colorIndex('#00ff00'), 0.2);
+        for (let t = 10; t < 130; t++) d.step(1 / 60, t / 60);
+        h.end(s.step);
+        d.adopt(s.step);
+        s.step = null;
+        const ran = snap(s).filter(([k]) => k.startsWith('10,') && Number(k.split(',')[1]) > 12);
+        expect(ran.length).toBeGreaterThan(0);
+        // Undo the second: the green goes, and so does the run's paint since it began.
+        const second = h.undo()!;
+        d.drop(second);
+        expect(d.list).toHaveLength(0);
+        s.swap(second);
+        expect(snap(s)).toEqual(first);
+        s.swap(h.undo()!);
+        expect(snap(s)).toEqual([]);
+    });
+
+    test('undoing interleaved strokes and runs leaves nothing behind (R102)', () => {
+        // Two colours over each other, each held until it runs, the runs crossing the other's paint.
+        const s = fresh();
+        const h = new History();
+        const d = new Drips(s);
+        let now = 0;
+        const holdOn = (color: string, x0: number) => {
+            s.step = h.begin();
+            const c = s.colorIndex(color);
+            for (let t = 0; t < 40; t++, now += 1 / 60) {
+                for (let x = x0; x < x0 + 6; x++)
+                    for (let y = 3; y < 7; y++) {
+                        const w = s.deposit(x, y, 0.3, 0.3, c, now);
+                        if (w > 1.3) {
+                            s.setWet(x, y, 1.3);
+                            d.overflow(x, y, w - 1.3, c);
+                        }
+                    }
+                d.step(1 / 60, now);
+            }
+            h.end(s.step);
+            if (h.done.at(-1) === s.step) d.adopt(s.step);
+            s.step = null;
+            // Runs go on between strokes too.
+            for (let t = 0; t < 6; t++, now += 1 / 60) d.step(1 / 60, now);
+        };
+        holdOn('#ff0000', 4);
+        const one = snap(s, now);
+        holdOn('#00ff00', 6);
+        holdOn('#0000ff', 3);
+        for (let t = 0; t < 600 && d.step(1 / 60, now); t++) now += 1 / 60;
+        for (const st of [h.undo()!, h.undo()!]) {
+            d.drop(st);
+            s.swap(st);
+        }
+        expect(snap(s, now)).toEqual(one);
+        s.swap(h.undo()!);
+        expect(snap(s, now)).toEqual([]);
+    });
+
+    test('Clear is a step: undo brings the paint back and redraws it', () => {
+        const s = fresh();
+        const h = new History();
+        stroke(s, h, '#ff0000', 2, 3);
+        stroke(s, h, '#00ff00', 2, 100);
+        const all = snap(s);
+        const step = new Step();
+        step.chunks = new Map(s.chunks);
+        h.push(step);
+        const dropped: number[] = [];
+        s.clear((c) => dropped.push(c.index));
+        expect(snap(s)).toEqual([]);
+        s.swap(h.undo()!, (c) => dropped.push(c.index));
+        expect(snap(s)).toEqual(all);
+        // Every cell is reported again (its canvas went with the Clear).
+        expect([...layers(s, 0)].filter(([, v]) => v[0])).toHaveLength(all.length);
+        s.swap(h.redo()!, (c) => dropped.push(c.index));
+        expect(s.chunks.size).toBe(0);
+        expect(dropped.sort()).toEqual([0, 0, 1, 1]);
+    });
+
+    test('history is capped by steps and by journaled cells, keeping the newest', () => {
+        const h = new History();
+        for (let i = 0; i < MAX_STEPS + 20; i++) h.begin();
+        expect(h.done).toHaveLength(MAX_STEPS);
+        const s = new Surface(2000, 1000);
+        s.fading = false;
+        const g = new History();
+        for (let k = 0; k < 4; k++) {
+            s.step = g.begin();
+            for (let y = 0; y < 1000; y++)
+                for (let x = 0; x < 500; x++) s.deposit(x, y, 1, 0, 1 + k, 0);
+            g.end(s.step);
+        }
+        expect(g.done.reduce((n, st) => n + st.size, 0)).toBeLessThanOrEqual(MAX_CELLS);
+        expect(g.done.at(-1)!.n).toBe(500_000);
+    });
+});
+
+describe('chisel nib angle (R101)', () => {
+    const chisel = CAP_PROFILES.chisel;
+    /** The cells a chisel stamp at radius 6 reaches, as "dx,dy". */
+    const reach = (angle?: number) => {
+        const out = new Set<string>();
+        stamp(
+            chisel,
+            6,
+            () => 0.5,
+            (dx, dy) => void out.add(`${dx},${dy}`),
+            0,
+            angle,
+        );
+        return out;
+    };
+
+    test('45° is the / diagonal it always was; the nib lies along its angle', () => {
+        expect(reach(45)).toEqual(reach());
+        // Along the nib a cell 5 out is inside; across it, 5 out is far outside.
+        for (const a of [0, 30, 45, 90, 135, 170]) {
+            const r = (a * Math.PI) / 180;
+            const [ux, uy] = [Math.cos(r), -Math.sin(r)];
+            expect(capDist(chisel, 5 * ux, 5 * uy, 6, a), `${a}° along`).toBeLessThan(1);
+            expect(capDist(chisel, 5 * -uy, 5 * ux, 6, a), `${a}° across`).toBeGreaterThan(3);
+        }
+        expect([...reach(0)].every((k) => Math.abs(Number(k.split(',')[1])) <= 2)).toBe(true);
+        expect([...reach(90)].every((k) => Math.abs(Number(k.split(',')[0])) <= 2)).toBe(true);
+    });
+
+    test('a nib turned 180° is the same nib; other caps ignore the angle', () => {
+        expect(normalAngle(225)).toBe(45);
+        expect(normalAngle(-15)).toBe(165);
+        expect(reach(10)).toEqual(reach(190));
+        const soft = (a: number) => {
+            const out: string[] = [];
+            stamp(
+                CAP_PROFILES.soft,
+                4,
+                () => 0.5,
+                (dx, dy) => void out.push(`${dx},${dy}`),
+                0,
+                a,
+            );
+            return out;
+        };
+        expect(soft(10)).toEqual(soft(80));
+    });
+
+    test('the angle is a saved setting, 0–179, 45 by default', () => {
+        expect(readSettings(null).angle).toBe(45);
+        expect(readSettings('{"angle":100}').angle).toBe(100);
+        expect(readSettings('{"angle":-30}').angle).toBe(150);
+        expect(readSettings('{"angle":"x"}').angle).toBe(45);
+    });
+
+    test('the dial: a dotted ring, and a nib that turns with the angle', () => {
+        expect(dialRing()).toMatch(/^(M-?\d+(\.5)? -?\d+(\.5)?h1v1h-1z)+$/);
+        expect(nibPath(0)).not.toBe(nibPath(90));
+        expect(nibPath(45)).toBe(nibPath(225 - 180));
+        const cells = nibPath(0).match(/M/g)!.length;
+        expect(cells).toBeGreaterThan(10);
     });
 });

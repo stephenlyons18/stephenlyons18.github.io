@@ -88,6 +88,10 @@ avatar stays bubble.
   ink line (counters and slots go dark, so letters stay readable) → 1-unit white outline that wraps the letter.
   A later letter paints over an earlier one, so in wildstyle the front letter's outline bites into the one
   behind. Then 3D extrusion (down-right, 3–4 units), thin 1-unit drips, 4-point sparkles and fine overspray.
+  - **The site draws one look per style since R108**: bubble `ansi` and wildstyle `clean` (below, under
+    Lettering v2). The originals described next (wildstyle v3, the R28/R33 bubble) and the unpicked v2 looks
+    were removed from the code, and are kept at the git tag **`lettering-original`**. What they taught
+    stays here, because the current looks build on it.
   - **Wildstyle** (v3, R29, from the reference burners in the user's examples: MUSTER, SHAPER, TALE, SENK):
     chamfered leading corners, a lean, letters butted up so each one's outline bites into the last
     (interlock), tapered blades off top-right corners, a long tapered **swoosh** off the first letter's foot,
@@ -126,7 +130,68 @@ avatar stays bubble.
     sides was tried and rejected (white blocks under the T's bar and the P's bowl, squared S corners). The
     **I** is a full-width capital (serifs as wide as a letter): the old 4-wide I read as a lump, a plain
     bar as an l.
-  - Pieces are drawn as an **inline SVG of those cells** (`pieceToSvg`: one `<path>` per colour class,
+  - **Lettering v2 (R106, user request 2026-12-15:** clearer, more readable lettering in both styles,
+    options to choose from). Every title, the hero, the 404, the menu's "SL", the wall pieces and `og.png`
+    use it. The user picked bubble `ansi` and wildstyle `clean` (2026-12-16); R108 removed the originals
+    (`classic`) and the looks not picked (bubble `block` / `round`, wildstyle `burner`), along with the
+    switch between them (`src/data/lettering.ts`). They are at the tag `lettering-original`. Both looks
+    share a font:
+    - **Font** (`font.ts`, `font2.ts` until R108): 10 rows, 2-pixel stems, counters at least 3 pixels wide, a wide T (so it never
+      reads as an I), and look-alikes kept apart (0/O, 1/I, 5/S). Drawn at 2 units a pixel on square units.
+    - **Shared** (by every v2 look): letters painted last → first, so the first letter's ink line and white outline lie over
+      the next (the overlap); a dark ink line round each letter and in the slots between its strokes (open
+      notches stay dark, never white); drips only off a letter's true bottom edge, never into a counter or
+      side by side; sparkles; and **the wildstyle backdrop cloud on both styles** (the user found
+      wildstyle's shading much better than bubble's and asked for them to match).
+    - **Bubble `block` / `round`** (not picked, removed in R108): lean 1 per 8 rows, a 0–1 bounce, each letter's whole glyph box dark like
+      its counters (so the T's underside and the 4's corner never show the cloud; user review 2026-12-15)
+      inside a 2-unit white outline, 4-unit violet 3D kept out of the glyph boxes too, a glint per letter,
+      and the original's `--bubble-top` → `--bubble-bottom` ramp under a lifted top band. `round` cuts every corner twice and softens
+      the inside ones. A cast shadow from one letter onto the next was tried and dropped: it read as dirt.
+    - **Bubble `ansi` (the site's bubble, `bubble.ts`; user review 2026-12-15:** "more ANSI styled like the original with
+      bigger pixel blocks", "a more legible version of the original in the same style", and the shading
+      behind the letters the same for every letter). It is the original generator made legible, not the
+      wildstyle engine: its 2-cell pixel blocks, notched corners, lean, bounce, white outline and drips, with no
+      ink line. What changed:
+      - **Letters:** the font's letters, with bubble's own E and F (`BUBBLE_GLYPHS`) (a short middle bar; a near-full one
+        read as B), G (a longer spur), N (its diagonal runs corner to corner; the lean stood font2's short
+        one upright and it read as H) and an open 4 (404 read as A0A). User review 2026-12-16.
+      - **Spacing and overlap:** 3 pixels between letters less 1 tucked under.
+        The front letter casts its 3D onto the next one's **outline only**: the purple step where its
+        silhouette lands, and all of the next letter's outline on the side facing it. So the overlap
+        reads as depth, a front letter's open side (an E's notches, a C's mouth, the I's waist) faces
+        shade instead of a white edge that closes it, and every letter keeps all its fill wherever it
+        sits (the second C of CONTACT looked thinner than the first when the cast ate its stem).
+      - **Drips** only off a letter's bottom row: with the lean, a bar's underside could
+        sit just outside its glyph box and drip into a C's mouth.
+      - **Shading, one rule:** outlines on every letter's open sides, so no letter
+        has a dark box the others lack; wildstyle's cloud and sparkles **round the outside of the word
+        only**; inside a letter (counters, a C's mouth, an E's notches) and any pocket shut in between
+        letters is bare dark wall, as the original's counters were. Wildstyle keeps the same
+        rule (user, 2026-12-16): their cloud no longer fills pockets between letters
+        (`finish.ts` `outsideOf` / `keepOutside`).
+      - **Themes** (verified in all five, 2026-12-16): bubble may set `--bubble-outline`, `--bubble-x1`
+        and `--bubble-x2`, falling back to the shared title tokens. DEFCON uses a deeper blue ramp under
+        a near-white outline (the steel outline melted into the pale fill), Phosphor the phosphor green
+        under a white outline (its pale top band merged with the outline), and Sunset a plum 3D (the
+        orange 3D matched the middle of its ramp). Wildstyle and Mint are unchanged.
+      - **Tried and dropped:** the cloud in the counters (the white outline and the pastel fill lost
+        their contrast and the words stopped reading); 1 pixel between letters (outlines closed the C into
+        an O); rounding every outer corner (the B read as 8); the original 8-row font with the new
+        spacing (less clear than 10 rows).
+      - **Cost** against the epic: the home page +31 KB raw (+7 KB gzipped), the wall pool +19 KB (+4 KB),
+        the CSS +0.5 KB (the three bubble tokens and their rules).
+    - **Wildstyle `clean` (the site's wildstyle, `wild.ts`) / `burner` (not picked, removed in R108):** chamfered corners, lean 1 per 6, a 1-unit white ring per letter, 5-unit
+      striped 3D, a swoosh off the first letter and an arrow off the last. `clean` splits letters by tone
+      only; `burner` adds the dark break lines (same R37 rules) and blades, which grow only off a stem's top
+      (H, N, U), never off a bar (E, T, S), where they read as accents.
+    - **Cost**, with `round` + `clean`: the home page +25 KB raw (+6 KB gzipped), other pages +3–4 KB, the
+      wall pool +18 KB (+4 KB gzipped). Bubble reuses the original's ramp classes one band down (the
+      lifted top band is `p-f9`), so the CSS grows by two rules. Snapping the cloud to 2×2 blocks saved a third of it but left a
+      ragged, patchy edge, so it was dropped. Budgets were raised in R106. R108's clean-up saved little on
+      the page (70–390 bytes a page, 0.3 KB of CSS), because the removed looks drew nothing the site showed;
+      it removed about 1,400 lines of generator and test code.
+: one `<path>` per colour class,
     `crispEdges`), not as text: the art font's blocks are 1.32em tall on a 1em row, so half blocks can't land
     on the grid as glyphs. Same cells, exact halves, no seams, and about 20 paths instead of thousands of spans.
     Still build-time, `aria-hidden` and themed by class.
@@ -190,7 +255,7 @@ avatar stays bubble.
     so the card or divider crossing the middle 30% of the screen gets its hover state (`.is-focus`: lift, skin,
     drips pouring) as it arrives and lets go as it leaves (`fx.ts`, one IntersectionObserver). Taps don't
     trigger it.
-- **Headers** (`AnsiTitle.astro`, `piece.ts`): bubble (the original look) for the hero, its subheader, the
+- **Headers** (`AnsiTitle.astro`, `piece.ts` → `bubble.ts` / `wild.ts`): bubble for the hero, its subheader, the
   page titles, the 404 and the "SL" avatar. Long titles stack into 2 (or up to `lines`) balanced lines by container query when one line
   would drop below a legible unit size; only the last line keeps the arrow.
   With the accessibility menu's **Plain headings**, the art hides and its real heading shows instead: Press Start 2P,
@@ -245,13 +310,18 @@ the visitor puts it there.
   brand or product name, here, in the code or in the menu. One centimetre of real line is one cell of radius:
   **Needle** 0.4–1.5 cm (hard 1-cell line), **Skinny** 1–4 cm (crisp outline line), **Soft** 3–10 cm (soft edge),
   **Fat** 2–6 cm (even, clean edge), **Jumbo** 5–24 cm (huge output, misty overspray), **Chisel** 1.5–8 cm (a
-  flat slot on the `/` diagonal: thick or thin with the stroke), **Splatter** (flecks) and
+  flat slot, `/` at 45° until turned: thick or thin with the stroke), **Splatter** (flecks) and
   **Block** (the square pixel pen that lays `█` at once, for pixel letters).
   - **Width** is a 1–10 step through the cap's own range, read out as the line it makes ("4 cm line"). It acts like
     distance from the wall: paint per cell goes as 1/width (a stroke's coat is output ÷ width × speed), so a thin cap
     lays a solid line, and the same cap held wider is lighter and mists a little past its ring. The wet load (what
     drips) grows only as √ of that, so a needle covers at a normal speed but runs only if you linger.
   - Pen pressure scales the flow. The cursor ring follows the cap's real shape (round, square or chisel).
+  - **The chisel's nib turns (R101):** a pixel dial in the menu (drag it, or arrow keys), **Alt + scroll** (15° a
+    notch, pairing with Shift + scroll for width) and **Shift + [ / ]** (15°). A pen that reports barrel rotation
+    (`PointerEvent.twist`) turns it as the pen turns. The angle is kept with the other paint settings, and the
+    cursor ring and the menu's test patch show the nib at its angle. Physics unchanged: a nib across the stroke
+    sweeps a band ~4.5× wider, so it lands lighter unless you slow down, as a real slot does.
   - Menu icons are a short stroke sprayed with each cap at build time, in dither dots, coloured by the paint.
 - **Colour:** the theme's own tokens by default (`--title-hi` first, then the title ramp, accent, cut, white, ink),
   so paint follows the colour theme; a colour wheel or hex sets a custom one. Paint already on the wall keeps its
@@ -277,8 +347,98 @@ the visitor puts it there.
 - **Exceptions (user OK, 2026-10-30):** paint may sit over body copy and controls (the visitor painted it; it fades
   by default and Clear wipes it). Its rAF loop is allowed only while a can is held, a drip runs or paint fades, and
   it stops by itself. Under reduced motion there is no paint at all: no kit, no cursor, no engine.
-- **Cost:** `paint.js` (~9 KB gzipped) loads on first use, not with the page. Paint is canvas chunks of 64 cell rows
+- **Cost:** `paint.js` (~12 KB gzipped) loads on first use, not with the page; the canvas (`canvas.js` + `.css`,
+  ~9 KB gzipped) only when it's opened. Paint is canvas chunks of 64 cell rows
   that exist only where there is paint, written as dirty rectangles; the page never widens.
+
+## Canvas (R92–R94, user direction 2026-12-10)
+
+A place to paint for its own sake: the visitor picks a **graffiti spot**, paints it with the same spray engine,
+keeps it, and exports it as an image. Opened from the paint menu, never from the header nav.
+
+**Spots (R92), from research on where graffiti is actually painted:**
+
+| Spot | Why it's a spot | What's drawn |
+| --- | --- | --- |
+| **Brick wall** | The default wall of every city; the site's own wall is brick. | Running bond (7 × 2-cell bricks, 1-cell recessed mortar), chips, crumbled mortar; worn walls get **buff** patches (flat grey rolled over old tags). |
+| **Concrete** | Freeway noise walls and underpasses are now the most common walls to find graffiti on. | Board-formed, poured in lifts (a lift line every 36 rows, a control joint every 96 cells), form-tie holes on a 12-cell grid (some plugged, some bleeding rust), aggregate and bug holes. Cracks start at ties and lift lines, wander down, branch and taper, and stop at control joints; worn walls craze (a fine polygon net), spall (a hollow lit from above, rebar and its rust in the deep ones) and grow white efflorescence under cracks; buffs are flat coats. |
+| **Boxcar** | Freight cars sit on sidings for long periods and carry pieces for years; boxcar monikers predate spray graffiti. | The **whole car** where the screen is wide enough (the neighbours' ends either side): ribbed sides (each post lit and shadowed), a sliding door on its tracks with latch rods, made-up stencils (five-letter marks, so never a real railroad's), capacity data, a black data panel, reflective squares, ladders and stirrups, the brake wheel, the air reservoir, three-piece trucks with their spring nests, knuckle couplers. Wear: rust patches and streaks, a repainted patch behind the marks, ghosts of buffed tags. |
+| **Subway car** | The canvas of the 1970s–80s yards, until the clean-train programme ended it in 1989. | The **whole car** where it fits: a curved roof with its rain gutter, four door pairs (rubber edges, door windows), windows lit from inside (ceiling lights, seat backs, grab poles, glare), a route bullet and destination sign, car numbers, fluted steel under the belt rail, equipment boxes, trucks with springs, the gangway, chains and coupler. Wear: grime toward the bottom, scratched glass, ghosts of buffed tags. |
+| **Storm channel** | The concrete flood channels of Los Angeles, lined in the 1930s after the 1938 flood: miles of sloped grey wall. | A chain-link fence and coping, the sloped wall with joints, outfall pipes with stains, a waterline band, the floor and a trickle of water. |
+| **Roll-down gate** | Storefront shutters, down after closing, long a canvas (and the reason New York phased out solid gates). | Slats (a lit lip, the face, a groove), guide rails, a lock bar, brick piers between storefronts, rust, grime. |
+
+- **Wear** (Fresh, Worn, Wrecked) adds cracks, rust, stains, buff patches and missing bits; **New variant**
+  re-seeds the spot. Masonry hangs off a fixed grid from the top left, so a resize never moves a brick; vehicles
+  and the channel are laid out to the board's height, wheels and track always on screen.
+- **Same look as the site:** cells are the paint's square cells, each a 2 × 2 dither of `░ ▒ ▓ █`. Colours are
+  **theme tokens mixed into `--bg-primary`** (`SLOT_TOKENS` in `src/data/canvas.ts`): `--ui` faces, `--ui-3`
+  mortar and rails, `--ui-2` chips and water, `--title-x1` rust, `--title-x2` shadow and glass, `--title-ink`
+  cracks, `--white` glints. So a spot is dark and moody (paint pops on it) and re-colours with the theme.
+  Pink (`--accent`) is never used in a spot.
+- **Tooth:** each cell records how much spray sticks: mortar ~0.6, cracks 0.15, gate grooves 0.55, water 0.
+  Light coats let the texture show through; more passes cover it.
+
+**Spots v2 (R95, user direction 2026-12-10: "not immediately clear that it is a train"):** vehicles stand on a
+track in a night yard (a skyline with lit windows and water tanks, yard lights on poles, ballast, a weed or two),
+with the car's end, the coupler gap and the car before always in view. **R96 (user direction 2026-12-10: more
+canvas, less sky):** the car is sized from the board's height, at a real car's proportions: about a quarter of the
+board is sky (the skyline stays), a thin strip is track, the rest is the car and its trucks. It runs off the right
+edge, so the side is as big as the screen allows, the way a whole-car piece fills a car. Shading uses
+**tone ramps** (`STEEL`, `GREY`, `FREIGHT`): a shade lands between two neighbouring slots at one of the dither's
+levels, with a little noise per cell, so curved roofs, wheels and sheen are gradients in `░ ▒ ▓ █`, still only the
+theme's tokens. Text is a 3 × 5 stencil font at cell size. A wheel is a bright tread round a dark plate, which
+reads at any size.
+
+**Synthwave sunset (R97, user direction 2026-12-10):** over the train spots the sky is about a **fifth** of the
+board. In themes whose colours suit it, **Burner** and **Sunset**, a synthwave sun sets behind the skyline and the
+car:
+- The low sky glows with a haze.
+- The sun is yellow at the top, then orange, then magenta, cut by horizontal stripes that thicken toward the
+  horizon. The buildings are silhouetted in front of it, and the yard lights stay clear of it.
+- It's kept small: a radius of at most 10% of the board's width (14% on a phone), against the half-screen suns of
+  the genre. Every part is still `░ ▒ ▓ █` cells.
+
+Its colours are the tokens `--sun-top`, `--sun-mid`, `--sun-bottom` and `--sun-haze`, set from the spray palette
+in `canvas.css` (so pages don't carry them), and only for those two themes. A theme without them (Mint, DEFCON,
+Phosphor) keeps the plain night sky: blue, cyan or green under a magenta sun would fight the palette. A theme change
+redraws the spot.
+
+**Paint physics v3 (R94):** the paint feels the spot. All of it is pure code in `src/lib/paint/` (unit-tested);
+the page's paint is a smooth wall that soaks nothing, so it keeps its feel.
+- **Tooth:** a coat lands × the cell's tooth: a mortar joint takes ~60% of a pass, a crack 15%, water nothing.
+  Spray across brick and the joints stay lighter until more passes fill them, as on a real wall.
+- **Absorb:** porous surfaces drink the wet load (brick .35, concrete .45, channel .4; steel ~0, subway 0), so
+  the same hold drips less and shorter on masonry than on a train. Shown in the R94 shots.
+- **Runs feel the surface:** head speed × slip × slope (the channel's sloped wall .7, smooth steel 1.1–1.2), and
+  it catches crossing a recess (× 0.45 + 0.55·tooth): slower across each mortar joint or gate groove. A run that
+  meets running water (the channel's stream, tooth 0) ends there: the water carries it off.
+- **Can pressure:** a can's propellant cools as it boils off, and a cold can has less pressure. After 2.5s of
+  continuous spray the output falls 6% a second, to 62%, and it **sputters**: droplets drop out of the pass and
+  now and then come out as a heavy spit (a dot in `█`). Letting go warms it back (time constant 1s), so pulsing the
+  cap, as writers do, keeps it strong. The first time it gets cold the status says so. The block pen is a marker,
+  not a can: no pressure. This applies on the page too, but a 2.5s grace means a normal stroke never feels it.
+- **Kept paint** is restored as it was sprayed: the texture isn't applied a second time.
+- **Cost:** a stamp's cells and distances are cached per cap, width and mist, so a stamp no longer computes a
+  distance for every cell of its box: a full-width jumbo stamp 318 → 175 µs, a chisel 9 → 2 µs (Node, same
+  cells and random draws as before: a test checks every cap at every width).
+
+**Canvas mode (R93):**
+- **Paint menu → Open canvas** opens a full-screen dialog: a bar (spot, **Paint**, **Export PNG**, ✕) over the
+  spot. Paint goes on with the page's engine: same caps, colours, drips and menu. In the canvas the menu hides
+  "Paint on the page" and "Open canvas".
+- **Kept by default** (the page's paint fades by default): each spot keeps its own paint in localStorage, so a
+  visitor can come back to a piece. Keep paint off makes it fade, as on the page. Clear wipes the spot's paint.
+- **Spot menu:** a live thumbnail of each spot, its description, wear, and **New variant**.
+- **Export:** the spot and the paint, nearest-neighbour at 4 px per dither dot (1920 × 1080 screen → a
+  2560 × 1352 PNG), named `graffiti-<spot>-<date>.png`. No watermark: the art is the visitor's.
+- Under reduced motion there's no paint, so no canvas (it closes if motion is turned off while open).
+
+Sources (research, 2026-12-10): [Graffiti in New York City](https://en.wikipedia.org/wiki/Graffiti_in_New_York_City),
+[Clean Trains (99% Invisible)](https://99percentinvisible.org/episode/clean-trains/),
+[Getting Up, Staying Up: graffiti in the L.A. River (PBS SoCal)](https://www.pbssocal.org/confluence/getting-up-staying-up-history-of-graffiti-in-the-la-river),
+[Los Angeles River](https://en.wikipedia.org/wiki/Los_Angeles_River),
+[New York's metal gates as street art (Fast Company)](https://www.fastcompany.com/3054281/artists-are-turning-new-york-citys-ugly-metal-gates-into-stunning-street-art),
+[Railroading and graffiti (Trains)](https://www.trains.com/trn/videos-photos/photos/photo-galleries/railroading-and-the-illegal-art-of-graffiti).
 
 ## What art may never do
 

@@ -34,15 +34,15 @@ export const SECURITY = {
     expiresInDays: 364,
 } as const;
 
-export type PageKind = 'home' | 'about' | 'projects' | 'contact' | 'error';
+export type PageKind = 'home' | 'about' | 'projects' | 'contact' | 'canvas' | 'error';
 
 export interface Route {
     path: string;
     name: string;
     kind: PageKind;
-    /** One line for llms.txt. */
-    blurb: string;
     priority: number;
+    /** False: a real page (sitemap, llms.txt, terminal `cd`) left out of the header nav. */
+    nav?: boolean;
 }
 
 /** Every indexable route (the 404 page is not one): nav, terminal `cd`, sitemap, llms.txt. */
@@ -52,29 +52,46 @@ export const ROUTES: Route[] = [
         name: 'Home',
         kind: 'home',
         priority: 1,
-        blurb: 'Overview, featured projects and capabilities',
     },
     {
         path: '/about/',
         name: 'About',
         kind: 'about',
         priority: 0.9,
-        blurb: 'Background, work history, education and an interactive skill graph',
     },
     {
         path: '/projects/',
         name: 'Projects',
         kind: 'projects',
         priority: 0.9,
-        blurb: 'Security, hardware and full-stack projects with write-ups and photos',
     },
     {
         path: '/contact/',
         name: 'Contact',
         kind: 'contact',
         priority: 0.6,
-        blurb: 'How to get in touch',
+    },
+    {
+        // R99: reached from the paint menu, not the nav (the user's call).
+        path: '/canvas/',
+        name: 'Canvas',
+        kind: 'canvas',
+        priority: 0.4,
+        nav: false,
     },
 ];
+
+/**
+ * One line per route for llms.txt. Kept out of ROUTES, which the terminal bundles, so the page JS
+ * doesn't carry text only the build reads.
+ */
+export const BLURBS: Record<Route['path'], string> = {
+    '/': 'Overview, featured projects and capabilities',
+    '/about/': 'Background, work history, education and an interactive skill graph',
+    '/projects/': 'Security, hardware and full-stack projects with write-ups and photos',
+    '/contact/': 'How to get in touch',
+    '/canvas/':
+        'Spray paint a pixel-art graffiti spot (a wall, a train, a gate) and export it as a PNG',
+};
 
 export const absUrl = (path: string) => new URL(path, SITE.url).href;
