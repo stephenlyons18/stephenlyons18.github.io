@@ -88,6 +88,10 @@ avatar stays bubble.
   ink line (counters and slots go dark, so letters stay readable) → 1-unit white outline that wraps the letter.
   A later letter paints over an earlier one, so in wildstyle the front letter's outline bites into the one
   behind. Then 3D extrusion (down-right, 3–4 units), thin 1-unit drips, 4-point sparkles and fine overspray.
+  - **The site draws one look per style since R108**: bubble `ansi` and wildstyle `clean` (below, under
+    Lettering v2). The originals described next (wildstyle v3, the R28/R33 bubble) and the unpicked v2 looks
+    were removed from the code, and are kept at the git tag **`lettering-original`**. What they taught
+    stays here, because the current looks build on it.
   - **Wildstyle** (v3, R29, from the reference burners in the user's examples: MUSTER, SHAPER, TALE, SENK):
     chamfered leading corners, a lean, letters butted up so each one's outline bites into the last
     (interlock), tapered blades off top-right corners, a long tapered **swoosh** off the first letter's foot,
@@ -127,42 +131,43 @@ avatar stays bubble.
     **I** is a full-width capital (serifs as wide as a letter): the old 4-wide I read as a lump, a plain
     bar as an l.
   - **Lettering v2 (R106, user request 2026-12-15:** clearer, more readable lettering in both styles,
-    options to choose from, the originals kept). `src/data/lettering.ts` (`LETTERING`) picks one look per
-    style, and every title, the hero, the 404, the menu's "SL", the wall pieces and `og.png` follow it.
-    `classic` is the original (`bubble.ts` / the wildstyle above), kept exactly: unit tests lock its cells,
-    so going back is that one line. The new looks share one engine (`letters.ts`) and a new font:
-    - **Font** (`font2.ts`): 10 rows, 2-pixel stems, counters at least 3 pixels wide, a wide T (so it never
+    options to choose from). Every title, the hero, the 404, the menu's "SL", the wall pieces and `og.png`
+    use it. The user picked bubble `ansi` and wildstyle `clean` (2026-12-16); R108 removed the originals
+    (`classic`) and the looks not picked (bubble `block` / `round`, wildstyle `burner`), along with the
+    switch between them (`src/data/lettering.ts`). They are at the tag `lettering-original`. Both looks
+    share a font:
+    - **Font** (`font.ts`, `font2.ts` until R108): 10 rows, 2-pixel stems, counters at least 3 pixels wide, a wide T (so it never
       reads as an I), and look-alikes kept apart (0/O, 1/I, 5/S). Drawn at 2 units a pixel on square units.
-    - **Shared:** letters painted last → first, so the first letter's ink line and white outline lie over
+    - **Shared** (by every v2 look): letters painted last → first, so the first letter's ink line and white outline lie over
       the next (the overlap); a dark ink line round each letter and in the slots between its strokes (open
       notches stay dark, never white); drips only off a letter's true bottom edge, never into a counter or
       side by side; sparkles; and **the wildstyle backdrop cloud on both styles** (the user found
       wildstyle's shading much better than bubble's and asked for them to match).
-    - **Bubble `block` / `round`:** lean 1 per 8 rows, a 0–1 bounce, each letter's whole glyph box dark like
+    - **Bubble `block` / `round`** (not picked, removed in R108): lean 1 per 8 rows, a 0–1 bounce, each letter's whole glyph box dark like
       its counters (so the T's underside and the 4's corner never show the cloud; user review 2026-12-15)
       inside a 2-unit white outline, 4-unit violet 3D kept out of the glyph boxes too, a glint per letter,
       and the original's `--bubble-top` → `--bubble-bottom` ramp under a lifted top band. `round` cuts every corner twice and softens
       the inside ones. A cast shadow from one letter onto the next was tried and dropped: it read as dirt.
-    - **Bubble `ansi` (the site's pick; user review 2026-12-15:** "more ANSI styled like the original with
+    - **Bubble `ansi` (the site's bubble, `bubble.ts`; user review 2026-12-15:** "more ANSI styled like the original with
       bigger pixel blocks", "a more legible version of the original in the same style", and the shading
-      behind the letters the same for every letter). It is the original generator (`bubble.ts`), not
-      `letters.ts`: its 2-cell pixel blocks, notched corners, lean, bounce, white outline and drips, with no
+      behind the letters the same for every letter). It is the original generator made legible, not the
+      wildstyle engine: its 2-cell pixel blocks, notched corners, lean, bounce, white outline and drips, with no
       ink line. What changed:
-      - **Letters:** the `font2.ts` letters, with the look's own E and F (a short middle bar; a near-full one
+      - **Letters:** the font's letters, with bubble's own E and F (`BUBBLE_GLYPHS`) (a short middle bar; a near-full one
         read as B), G (a longer spur), N (its diagonal runs corner to corner; the lean stood font2's short
         one upright and it read as H) and an open 4 (404 read as A0A). User review 2026-12-16.
-      - **Spacing and overlap:** 3 pixels between letters less 1 tucked under (`gap: 3, overlap: 2`).
+      - **Spacing and overlap:** 3 pixels between letters less 1 tucked under.
         The front letter casts its 3D onto the next one's **outline only**: the purple step where its
         silhouette lands, and all of the next letter's outline on the side facing it. So the overlap
         reads as depth, a front letter's open side (an E's notches, a C's mouth, the I's waist) faces
         shade instead of a white edge that closes it, and every letter keeps all its fill wherever it
         sits (the second C of CONTACT looked thinner than the first when the cast ate its stem).
-      - **Drips** only off a letter's bottom row (`trueBottoms`): with the lean, a bar's underside could
+      - **Drips** only off a letter's bottom row: with the lean, a bar's underside could
         sit just outside its glyph box and drip into a C's mouth.
-      - **Shading, one rule:** outlines on every letter's open sides (`keepDark: 'hull'`), so no letter
+      - **Shading, one rule:** outlines on every letter's open sides, so no letter
         has a dark box the others lack; wildstyle's cloud and sparkles **round the outside of the word
         only**; inside a letter (counters, a C's mouth, an E's notches) and any pocket shut in between
-        letters is bare dark wall, as the original's counters were. The wildstyle looks keep the same
+        letters is bare dark wall, as the original's counters were. Wildstyle keeps the same
         rule (user, 2026-12-16): their cloud no longer fills pockets between letters
         (`finish.ts` `outsideOf` / `keepOutside`).
       - **Themes** (verified in all five, 2026-12-16): bubble may set `--bubble-outline`, `--bubble-x1`
@@ -176,14 +181,16 @@ avatar stays bubble.
         spacing (less clear than 10 rows).
       - **Cost** against the epic: the home page +31 KB raw (+7 KB gzipped), the wall pool +19 KB (+4 KB),
         the CSS +0.5 KB (the three bubble tokens and their rules).
-    - **Wildstyle `clean` / `burner`:** chamfered corners, lean 1 per 6, a 1-unit white ring per letter, 5-unit
+    - **Wildstyle `clean` (the site's wildstyle, `wild.ts`) / `burner` (not picked, removed in R108):** chamfered corners, lean 1 per 6, a 1-unit white ring per letter, 5-unit
       striped 3D, a swoosh off the first letter and an arrow off the last. `clean` splits letters by tone
       only; `burner` adds the dark break lines (same R37 rules) and blades, which grow only off a stem's top
       (H, N, U), never off a bar (E, T, S), where they read as accents.
     - **Cost**, with `round` + `clean`: the home page +25 KB raw (+6 KB gzipped), other pages +3–4 KB, the
       wall pool +18 KB (+4 KB gzipped). Bubble reuses the original's ramp classes one band down (the
       lifted top band is `p-f9`), so the CSS grows by two rules. Snapping the cloud to 2×2 blocks saved a third of it but left a
-      ragged, patchy edge, so it was dropped. Budgets were raised in R106; lower them if `classic` comes back.
+      ragged, patchy edge, so it was dropped. Budgets were raised in R106. R108's clean-up saved little on
+      the page (70–390 bytes a page, 0.3 KB of CSS), because the removed looks drew nothing the site showed;
+      it removed about 1,400 lines of generator and test code.
 : one `<path>` per colour class,
     `crispEdges`), not as text: the art font's blocks are 1.32em tall on a 1em row, so half blocks can't land
     on the grid as glyphs. Same cells, exact halves, no seams, and about 20 paths instead of thousands of spans.
@@ -248,7 +255,7 @@ avatar stays bubble.
     so the card or divider crossing the middle 30% of the screen gets its hover state (`.is-focus`: lift, skin,
     drips pouring) as it arrives and lets go as it leaves (`fx.ts`, one IntersectionObserver). Taps don't
     trigger it.
-- **Headers** (`AnsiTitle.astro`, `piece.ts`, in the look `LETTERING` picks): bubble for the hero, its subheader, the
+- **Headers** (`AnsiTitle.astro`, `piece.ts` → `bubble.ts` / `wild.ts`): bubble for the hero, its subheader, the
   page titles, the 404 and the "SL" avatar. Long titles stack into 2 (or up to `lines`) balanced lines by container query when one line
   would drop below a legible unit size; only the last line keeps the arrow.
   With the accessibility menu's **Plain headings**, the art hides and its real heading shows instead: Press Start 2P,

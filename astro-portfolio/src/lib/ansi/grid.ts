@@ -1,6 +1,6 @@
 /**
  * What every piece renderer shares (R28): the class ids a piece is painted in, the Piece grid, the
- * seeded randomness, and trimming. piece.ts (wildstyle) and bubble.ts (bubble) both build on it.
+ * seeded randomness, and trimming. wild.ts (wildstyle) and bubble.ts (bubble) both build on it.
  */
 export type PieceStyle = 'wild' | 'bubble';
 
@@ -22,7 +22,6 @@ export const PIECE_CLASSES = [
     'p-x1', // 3D near
     'p-x2', // 3D far
     'p-sh', // shine (bubble gloss, wild glint)
-    'p-cu', // wild accent cut
     'p-dr', // drip
     'p-d1', // drip fade
     'p-d2', // drip tip
@@ -50,8 +49,6 @@ export interface Piece {
     style?: PieceStyle;
     /** A unit's width ÷ its height when drawn (default 1: square units). */
     aspect?: number;
-    /** Which lettering v2 look drew it (letters.ts, R106); none for the originals. CSS keys on it. */
-    look?: string;
 }
 
 // ─── Deterministic randomness ────────────────────────────────────────────────

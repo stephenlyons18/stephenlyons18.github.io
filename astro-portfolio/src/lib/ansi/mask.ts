@@ -1,6 +1,5 @@
 /**
- * Small bitmap helpers for the piece renderers (a Mask is a w × h grid of 0/1). Moved out of piece.ts
- * in R106 so the lettering v2 looks (letters.ts) share them; the original looks are unchanged.
+ * Small bitmap helpers for the piece renderers (a Mask is a w × h grid of 0/1). Used by wild.ts.
  */
 export interface Mask {
     w: number;
