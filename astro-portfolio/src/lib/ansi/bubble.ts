@@ -12,8 +12,15 @@
  * so with `overlap: 0` the letters, drips and mist land exactly where they did. Counters and slots
  * stay dark because neither outline nor 3D ever paints inside a glyph box. Colours are piece
  * classes; `[data-piece='bubble']` in global.css maps them to the 2-stop bubble ramp.
+ *
+ * The defaults are the original, cell for cell (ansi.test.ts). The `ansi` look (R106, piece.ts) is
+ * the same generator made legible: the clear 10-row font (font2.ts), 2 pixels between letters with
+ * the front letter's outline over the next and its 3D cast onto it, outlines on open sides ('hull'),
+ * and wildstyle's cloud and sparkles round the outside only.
  */
+import { addCloud, addSparkles, keepOutside, outsideOf } from './finish';
 import { GLYPH_HEIGHT, LIVE_GLYPHS, glyphFor, pieceChars } from './font';
+import { GLYPH2_HEIGHT, glyph2For } from './font2';
 import { C, hash, rng, trim, type Piece, type PieceClass } from './grid';
 
 export interface BubbleOptions {
@@ -39,6 +46,18 @@ export interface BubbleOptions {
      *  outline. R33 uses 'box' (the original look: S, T, P keep their dark corners and undersides)
      *  except for the letters in HULL_LETTERS, which melt into their neighbours without it. */
     keepDark?: 'box' | 'hull';
+    /** The letters: 'original' (font.ts, 8 rows) or 'clear' (font2.ts, 10 rows: the R106 `ansi` look). */
+    font?: 'original' | 'clear';
+    /** A backdrop cloud behind the piece, as wildstyle's (spread in units; 0 = none), and sparkles. */
+    cloud?: number;
+    sparkles?: number;
+    /** Pixels of the 3D a letter casts onto the letters behind it (0 = none, the original). */
+    cast?: number;
+    /** Pixels between letters before the overlap (the original's 1). */
+    gap?: number;
+    /** Drips only off a letter's bottom row (with the lean, a bar's underside can sit just outside its
+     *  glyph box and drip into a C's mouth). */
+    trueBottoms?: boolean;
 }
 
 const DEFAULTS: Required<BubbleOptions> = {
@@ -51,12 +70,33 @@ const DEFAULTS: Required<BubbleOptions> = {
     slashedZero: false,
     leet: false,
     keepDark: 'box',
+    font: 'original',
+    cloud: 0,
+    sparkles: 0,
+    cast: 0,
+    gap: 1,
+    trueBottoms: false,
 };
+/** The `ansi` look's own letterforms where font2's don't survive the original's lean and outline
+ *  (user review 2026-12-15): an open 4 (the closed one filled in, and 404 read as A0A); an E and F
+ *  whose middle bar stops short (a near-full one read as B); a G with a longer spur; and an N whose
+ *  diagonal runs corner to corner (the lean stood font2's short one upright, and it read as H). */
+export const ANSI_GLYPHS: Record<string, { w: number; rows: boolean[][] }> = Object.fromEntries(
+    Object.entries({
+        '4': `##...## ##...## ##...## ##...## ##...## ####### ####### .....## .....## .....##`,
+        E: `####### ####### ##..... ##..... #####.. #####.. ##..... ##..... ####### #######`,
+        F: `####### ####### ##..... ##..... #####.. #####.. ##..... ##..... ##..... ##.....`,
+        G: `.###### ####### ##..... ##..... ##.#### ##.#### ##...## ##...## ####### .######`,
+        N: `###...## ####..## ####..## ##.##.## ##.##.## ##..#### ##..#### ##...### ##...### ##....##`,
+    }).map(([ch, s]) => {
+        const rows = s.split(' ').map((r) => [...r].map((c) => c === '#'));
+        return [ch, { w: rows[0]!.length, rows }];
+    }),
+);
 /** Letters that need their open sides outlined to read (R33, user review): the Y, whose stem
  *  otherwise melts into the letters beside it. Everything else keeps the original's dark box. */
 const HULL_LETTERS = new Set(['Y']);
-/** The original's moves: 1 pixel between letters, lean 1 pixel per 4 rows, bounce 0–1, 3D 2 deep. */
-const GAP = 1;
+/** The original's moves (its 1 pixel between letters is `gap`): lean 1 pixel per 4 rows, bounce 0–1, 3D 2 deep. */
 const LEAN = 4;
 const BOUNCE = 1;
 const DEPTH = 2;
@@ -74,7 +114,9 @@ export function renderBubble(text: string, opts: BubbleOptions = {}): Piece {
     const o = { ...DEFAULTS, ...opts };
     const rand = rng(hash(`wild:${text}`) ^ o.seed);
     const chars = pieceChars(text, o.leet);
-    const shiftOf = (row: number) => Math.floor((GLYPH_HEIGHT - 1 - row) / LEAN);
+    const clear = o.font === 'clear';
+    const GH = clear ? GLYPH2_HEIGHT : GLYPH_HEIGHT;
+    const shiftOf = (row: number) => Math.floor((GH - 1 - row) / LEAN);
 
     // 1. Lay glyphs out in cell columns (a pixel is 2 cells), each letter's pixels and glyph box.
     interface Px {
@@ -85,13 +127,15 @@ export function renderBubble(text: string, opts: BubbleOptions = {}): Piece {
     const letters: { px: Px[]; box: Px[]; ch: string }[] = [];
     let cx = 0;
     chars.forEach((ch) => {
-        const g = (o.slashedZero && ch === '0' ? null : LIVE_GLYPHS[ch]) ?? glyphFor(ch);
+        const g = clear
+            ? (ANSI_GLYPHS[ch] ?? glyph2For(ch, o.slashedZero))
+            : ((o.slashedZero && ch === '0' ? null : LIVE_GLYPHS[ch]) ?? glyphFor(ch));
         const blank = ch === ' ';
         const dy = !blank ? Math.round(rand() * BOUNCE) : 0;
         if (!blank) {
             const px: Px[] = [];
             const box: Px[] = [];
-            for (let y = 0; y < GLYPH_HEIGHT; y++)
+            for (let y = 0; y < GH; y++)
                 for (let x = 0; x < g.w; x++) {
                     const p = { x: cx + (x + shiftOf(y)) * 2, y: y + dy, row: y };
                     box.push(p);
@@ -99,8 +143,8 @@ export function renderBubble(text: string, opts: BubbleOptions = {}): Piece {
                 }
             letters.push({ px, box, ch });
             // The next letter of this word tucks under this one.
-            cx += (g.w + GAP) * 2 - o.overlap;
-        } else cx += (g.w + GAP) * 2 + o.overlap;
+            cx += (g.w + o.gap) * 2 - o.overlap;
+        } else cx += (g.w + o.gap) * 2 + o.overlap;
     });
 
     // 2. A cell canvas with room for the outline, 3D and drips (sized like the original's).
@@ -208,23 +252,56 @@ export function renderBubble(text: string, opts: BubbleOptions = {}): Piece {
         for (let y = 0; y < CH; y++)
             for (let x = 0; x < CW; x++)
                 if (!solid(x, y) && !inDark[y]![x] && solid(x - 2 * k, y - k)) ext[y]![x] = k;
+    // 4a. The 3D a front letter casts onto the letter behind it (R106 `ansi`), on that letter's
+    //     outline: where the silhouette pushed down-right lands, and all of it on the side facing it. So the overlap reads as
+    //     depth, and a front letter's open side (an E's notches, a C's mouth) faces shade, not a white
+    //     edge that closes it.
+    const castOn: [number, number, number][] = [];
+    const reach = 6; // cells: the side facing the letter in front, across the gap
+    for (let k = o.cast; k >= 1; k--)
+        for (let y = 0; y < CH; y++)
+            for (let x = 0; x < CW; x++) {
+                // Onto its outline only: the letter behind keeps all its fill, so it looks the same
+                // wherever it sits in the word.
+                const me = at(olOf, x, y);
+                const them = ownerAt(x - 2 * k, y - k);
+                if (me && them && them < me) castOn.push([x, y, k]);
+            }
+    if (o.cast > 0)
+        for (let y = 0; y < CH; y++)
+            for (let x = 0; x < CW; x++) {
+                const me = olOf[y]![x]!;
+                if (me < 2 || at(fillOf, x - 1, y) === me || at(fillOf, x - 2, y) === me) continue;
+                // A left-side outline cell: the letter lies to its right on this row.
+                if (at(fillOf, x + 1, y) !== me && at(fillOf, x + 2, y) !== me) continue;
+                for (let d = 1; d <= reach; d++)
+                    if (at(own[me - 2]!.box, x - d, y)) {
+                        castOn.push([x, y, 1]);
+                        break;
+                    }
+            }
 
     // 5. Cells.
     const cells: Cell[][] = Array.from({ length: CH }, () =>
         Array.from({ length: CW }, () => ({ ch: ' ', c: '' as const, l: 0 })),
     );
-    const band = (row: number): PieceClass => `p-f${row}` as PieceClass;
+    // Eight fill bands; the clear font's ten rows spread over them.
+    const band = (row: number): PieceClass =>
+        `p-f${clear ? Math.round((row * 7) / (GH - 1)) : row}` as PieceClass;
     for (let y = 0; y < CH; y++)
         for (let x = 0; x < CW; x++) {
             const f = fillOf[y]![x]!;
             if (f) {
                 const r = rowOf[y]![x]!;
-                cells[y]![x] = { ch: r === GLYPH_HEIGHT - 1 ? '▓' : '█', c: band(r), l: f };
+                cells[y]![x] = { ch: r === GH - 1 ? '▓' : '█', c: band(r), l: f };
             } else if (olOf[y]![x]) cells[y]![x] = { ch: '█', c: 'p-ol', l: olOf[y]![x]! };
             else if (ext[y]![x])
                 cells[y]![x] =
                     ext[y]![x] === 1 ? { ch: '█', c: 'p-x1', l: 0 } : { ch: '▓', c: 'p-x2', l: 0 };
         }
+
+    for (const [x, y, k] of castOn)
+        cells[y]![x] = k === 1 ? { ch: '█', c: 'p-x1', l: 0 } : { ch: '▓', c: 'p-x2', l: 0 };
 
     // 5a. Glints: half a cell of white at the top-left of each letter's first row.
     const glinted = new Set<number>();
@@ -247,6 +324,7 @@ export function renderBubble(text: string, opts: BubbleOptions = {}): Piece {
                 const col = p * 2 + half;
                 if (!isFillCell(col, y) || isFillCell(col, y + 1) || at(inBox, col, y + 1))
                     continue;
+                if (o.trueBottoms && rowOf[y]![col] !== GH - 1) continue;
                 if (col - lastDrip < 3 || rand() >= o.drips) continue;
                 lastDrip = col;
                 const len = 1 + Math.floor(rand() * o.dripMax);
@@ -345,6 +423,31 @@ export function renderBubble(text: string, opts: BubbleOptions = {}): Piece {
                 }
             }
         for (const i of seam) units[i] = C['p-ik'];
+    }
+
+    // 8. The `ansi` look (R106): sparkles and wildstyle's backdrop cloud, on a margin wide enough for
+    //    them. One rule for every letter: the cloud goes round the outside of the word, and what lies
+    //    inside a letter (counters, and with `keepDark: 'hull'` the mouths and notches between its
+    //    strokes) stays bare dark wall, as the original's counters were.
+    if (o.cloud > 0 || o.sparkles > 0) {
+        const MX = Math.ceil(o.cloud * 2.2) + 4;
+        const MY = Math.ceil(o.cloud * 2.6) + 4;
+        const W2 = W + MX * 2;
+        const H2 = UH + MY * 2;
+        const big = new Uint8Array(W2 * H2);
+        for (let y = 0; y < UH; y++)
+            big.set(units.subarray(y * W, (y + 1) * W), (y + MY) * W2 + MX);
+        const cv = { cells: big, W: W2, H: H2 };
+        // Wall reached from the border is outside; a letter's dark cells never are.
+        const outside = outsideOf(cv);
+        for (let y = 0; y < CH; y++)
+            for (let x = 0; x < W; x++)
+                if (inDark[y]![x])
+                    for (const h of [0, 1]) outside[(2 * y + h + MY) * W2 + x + MX] = 0;
+        addSparkles(cv, o.sparkles, rand);
+        if (o.cloud > 0) addCloud(cv, o.cloud, rand);
+        keepOutside(cv, outside);
+        return trim({ w: W2, h: H2, cells: big, style: 'bubble', aspect: 1.2 });
     }
 
     // Units are a cell wide and half a cell tall (0.6em × 0.5em), as the original's text cells were.

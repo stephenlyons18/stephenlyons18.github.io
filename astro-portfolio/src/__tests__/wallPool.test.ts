@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { hash } from '../lib/ansi/grid';
 import { PIECE_CLASSES, pieceChars, pieceToSvg, renderPiece } from '../lib/ansi/piece';
 import { WALL_WORDS, wallPool } from '../lib/ansi/wallPool';
+import { LETTERING } from '../data/lettering';
 
 describe('wall pool (src/lib/ansi/wallPool.ts)', () => {
     const pool = wallPool();
@@ -24,10 +25,17 @@ describe('wall pool (src/lib/ansi/wallPool.ts)', () => {
         }
     });
 
-    test('the wall gets the title lettering fixes (R38): no bubble seams, caps except leet', () => {
-        // R34: bubble pieces carry no dark overlap seams (ink is wildstyle's).
-        for (const p of pool.filter((x) => x.style === 'bubble'))
-            expect(p.svg, p.word).not.toContain('p-ik');
+    test('the wall gets the title lettering (R38, R106): the same look, caps except leet', () => {
+        // R106: the wall follows the site's lettering choice, so pieces match the titles.
+        for (const p of pool) {
+            const look = LETTERING[p.style];
+            if (look === 'classic') expect(p.svg, p.word).not.toContain('data-look');
+            else expect(p.svg, p.word).toContain(`data-look="${look}"`);
+        }
+        // R34: the original bubble pieces carry no dark overlap seams (v2 bubble has an ink line).
+        if (LETTERING.bubble === 'classic')
+            for (const p of pool.filter((x) => x.style === 'bubble'))
+                expect(p.svg, p.word).not.toContain('p-ik');
         // R36: only the leet word keeps its lowercase r; everything else is drawn in caps.
         for (const w of WALL_WORDS)
             expect(pieceChars(w, true).join(''), w).toBe(w === 'r00t' ? 'r00T' : w.toUpperCase());
@@ -54,7 +62,9 @@ describe('wall pool (src/lib/ansi/wallPool.ts)', () => {
         }
     });
 
-    test('small enough to fetch once and cache (< 100 KB raw)', () => {
-        expect(JSON.stringify(pool).length).toBeLessThan(100_000);
+    test('small enough to fetch once and cache (< 110 KB raw)', () => {
+        // R106: lettering v2 (ink lines, and bubble's backdrop cloud) took it from 82 KB to ~100 KB
+        // raw, ~20 KB gzipped. Fetched once on idle and cached across pages.
+        expect(JSON.stringify(pool).length).toBeLessThan(110_000);
     });
 });

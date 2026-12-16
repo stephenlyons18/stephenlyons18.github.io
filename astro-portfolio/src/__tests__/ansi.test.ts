@@ -54,13 +54,34 @@ const cls = (p: Piece, x: number, y: number) => PIECE_CLASSES[p.cells[y * p.w + 
 const count = (p: Piece, c: string) => [...p.cells].filter((v) => PIECE_CLASSES[v] === c).length;
 const isFill = (c: string) => /^p-f\d$/.test(c);
 
-describe('renderPiece', () => {
+describe('renderPiece: the original looks (classic), kept exactly (R106)', () => {
+    test('locked: the wildstyle titles render exactly as reviewed (R106 keeps them as the backup)', () => {
+        const want: [string, object, [number, number, number]][] = [
+            ['Stephen Lyons', {}, [186, 52, 4236268528]],
+            ['About', { seed: 3 }, [105, 60, 2322883015]],
+            ['Projects', {}, [136, 56, 851358665]],
+            ['Contact', { seed: 7 }, [125, 54, 1154672627]],
+            ['404', {}, [78, 48, 3582336427]],
+            [
+                'Cyber Security Engineer',
+                { seed: 4, blades: 0.25, sparkles: 1, dripMax: 6, overspray: 0 },
+                [292, 52, 3210969631],
+            ],
+        ];
+        for (const [t, o, [w, h, sum]] of want) {
+            const p = renderPiece(t, { style: 'wild', look: 'classic', ...o });
+            expect([p.w, p.h, hash(String.fromCharCode(...p.cells))], t).toEqual([w, h, sum]);
+        }
+    });
+
     test('is deterministic, and the seed changes it', { timeout: 30000 }, () => {
         for (const style of ['wild', 'bubble'] as const)
             for (const t of TITLES) {
-                expect(renderPiece(t, { style })).toEqual(renderPiece(t, { style }));
-                expect(pieceToText(renderPiece(t, { style, seed: 1 }))).not.toBe(
-                    pieceToText(renderPiece(t, { style, seed: 2 })),
+                expect(renderPiece(t, { look: 'classic', style })).toEqual(
+                    renderPiece(t, { look: 'classic', style }),
+                );
+                expect(pieceToText(renderPiece(t, { look: 'classic', style, seed: 1 }))).not.toBe(
+                    pieceToText(renderPiece(t, { look: 'classic', style, seed: 2 })),
                 );
             }
     });
@@ -68,7 +89,13 @@ describe('renderPiece', () => {
     test('wildstyle: every fill unit is wrapped: ink touches fill, outline wraps ink, nothing fill touches the wall', () => {
         for (const style of ['wild'] as const)
             for (const t of TITLES) {
-                const p = renderPiece(t, { style, drips: 0, sparkles: 0, overspray: 0 });
+                const p = renderPiece(t, {
+                    look: 'classic',
+                    style,
+                    drips: 0,
+                    sparkles: 0,
+                    overspray: 0,
+                });
                 for (let y = 0; y < p.h; y++)
                     for (let x = 0; x < p.w; x++) {
                         if (!isFill(cls(p, x, y))) continue;
@@ -89,6 +116,7 @@ describe('renderPiece', () => {
 
     test('wildstyle counters stay dark: the O, A, 4… holes are ink, never fill or outline', () => {
         const p = renderPiece('O', {
+            look: 'classic',
             style: 'wild',
             drips: 0,
             sparkles: 0,
@@ -116,19 +144,23 @@ describe('renderPiece', () => {
 
     test('has the parts of a piece: outline, ink, 3D, highlights, drips', () => {
         for (const style of ['wild', 'bubble'] as const) {
-            const p = renderPiece('Stephen Lyons', { style, drips: 0.6 });
+            const p = renderPiece('Stephen Lyons', { look: 'classic', style, drips: 0.6 });
             // Ink lines are wildstyle's; bubble's outline is white on the wall (no seams, R34).
             for (const c of ['p-ol', ...(style === 'wild' ? ['p-ik'] : []), 'p-x1', 'p-sh', 'p-dr'])
                 expect(count(p, c), `${style} ${c}`).toBeGreaterThan(0);
         }
         expect(
-            count(renderPiece('Projects', { style: 'wild', splits: false }), 'p-cu'),
+            count(
+                renderPiece('Projects', { look: 'classic', style: 'wild', splits: false }),
+                'p-cu',
+            ),
         ).toBeGreaterThan(0);
     });
 
     test('wildstyle v3: splits, a swoosh, striped 3D and a backdrop cloud', () => {
-        const p = renderPiece('Stephen Lyons', { style: 'wild' });
+        const p = renderPiece('Stephen Lyons', { look: 'classic', style: 'wild' });
         const flat = renderPiece('Stephen Lyons', {
+            look: 'classic',
             style: 'wild',
             splits: false,
             swoosh: false,
@@ -165,6 +197,7 @@ describe('renderPiece', () => {
 
     test('wildstyle: the first letter of a word is in front, each letter over the next (R35)', () => {
         const p = renderPiece('HH', {
+            look: 'classic',
             style: 'wild',
             gap: -3,
             lean: 0,
@@ -204,7 +237,8 @@ describe('renderPiece', () => {
             sparkles: 0,
             overspray: 0,
         } as const;
-        const ink = (t: string, splits: boolean) => count(renderPiece(t, { ...o, splits }), 'p-ik');
+        const ink = (t: string, splits: boolean) =>
+            count(renderPiece(t, { look: 'classic', ...o, splits }), 'p-ik');
         // B, D, O (a low counter) and A, R (their legs): no dark line through them.
         for (const t of ['B', 'R', 'A', 'D', 'O']) expect(ink(t, true), t).toBe(ink(t, false));
         // E, S, T: a break line.
@@ -212,7 +246,7 @@ describe('renderPiece', () => {
     });
 
     test('drips are thin (1u) runs that hang below a fill and fade at the tip', () => {
-        const p = renderPiece('About', { style: 'wild', drips: 1, dripMax: 8 });
+        const p = renderPiece('About', { look: 'classic', style: 'wild', drips: 1, dripMax: 8 });
         for (let y = 0; y < p.h; y++)
             for (let x = 0; x < p.w; x++) {
                 const c = cls(p, x, y);
@@ -228,14 +262,17 @@ describe('renderPiece', () => {
 
     test('height is a whole number of text rows, and page titles fit a phone', () => {
         for (const t of TITLES) {
-            const p = renderPiece(t);
+            const p = renderPiece(t, { look: 'classic' });
             expect(p.h % 2).toBe(0);
             expect(pieceToText(p).split('\n').length).toBe(p.h / 2);
         }
         // ≤ 140u keeps one-word page titles at ≥ 2.2px per unit (≈36px-tall letters) at 320px.
         for (const style of ['wild', 'bubble'] as const)
             for (const t of ['About', 'Projects', 'Contact', '404'])
-                expect(renderPiece(t, { style }).w, `${style} ${t}`).toBeLessThanOrEqual(140);
+                expect(
+                    renderPiece(t, { look: 'classic', style }).w,
+                    `${style} ${t}`,
+                ).toBeLessThanOrEqual(140);
     });
 
     test('titles are all caps (R36): lowercase glyphs only for leet words that ask', () => {
@@ -245,7 +282,9 @@ describe('renderPiece', () => {
     });
 
     test('text view uses only half and full blocks', () => {
-        expect(pieceToText(renderPiece('SL', { style: 'bubble' }))).toMatch(/^[ ▀▄█\n]*$/);
+        expect(pieceToText(renderPiece('SL', { look: 'classic', style: 'bubble' }))).toMatch(
+            /^[ ▀▄█\n]*$/,
+        );
     });
 });
 
@@ -265,7 +304,7 @@ describe('bubble pieces (the original title look, R28)', () => {
             '404': [46, 36, 1436139175],
         };
         for (const [t, [w, h, sum]] of Object.entries(want)) {
-            const p = renderPiece(t, { style: 'bubble' });
+            const p = renderPiece(t, { look: 'classic', style: 'bubble' });
             expect([p.w, p.h, hash(String.fromCharCode(...p.cells))], t).toEqual([w, h, sum]);
         }
     });
@@ -316,7 +355,7 @@ describe('bubble pieces (the original title look, R28)', () => {
     });
 
     test('drawn on the original 0.6em × 0.5em cells: units stretch to the drawn ratio', () => {
-        const p = renderPiece('SL', { style: 'bubble' });
+        const p = renderPiece('SL', { look: 'classic', style: 'bubble' });
         expect(p.aspect).toBe(1.2);
         const svg = pieceToSvg(p, { attrs: { style: '--w:9' } });
         expect(svg).toContain('data-piece="bubble"');
@@ -335,7 +374,9 @@ describe('bubble pieces (the original title look, R28)', () => {
     test('leet words keep their lowercase r (R40); everything else is all caps', () => {
         const o = { drips: 0, overspray: 0 };
         const draw = (t: string, leet?: boolean) =>
-            pieceToText(renderPiece(t, { style: 'bubble', ...o, ...(leet && { leet }) }));
+            pieceToText(
+                renderPiece(t, { look: 'classic', style: 'bubble', ...o, ...(leet && { leet }) }),
+            );
         // Same text, so the same random draws: only the r's glyph differs.
         expect(draw('r00t', true)).not.toBe(draw('r00t'));
         expect(draw('r00t', true)).toBe(pieceToText(renderBubble('r00t', { ...o, leet: true })));

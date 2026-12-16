@@ -209,8 +209,13 @@
     --title-x1: #3346b8;
     --title-x2: #1d2766;
     --title-spray: var(--ansi-steel);
-    --bubble-top: #c9d3f2;
-    --bubble-bottom: var(--ansi-blue);
+    /* Bubble (R106 theme pass): a deeper ramp under a near-white outline, so the letters' edges don't
+       melt into a pale fill, and 3D a step darker than the ramp's bottom. */
+    --bubble-top: #8fb7ff;
+    --bubble-bottom: #3346b8;
+    --bubble-outline: #eef2ff;
+    --bubble-x1: #1d2766;
+    --bubble-x2: #10173f;
 }
 [data-theme='sunset'] {
     --ui: var(--spray-orange);
@@ -228,6 +233,9 @@
     --title-spray: var(--spray-orange);
     --bubble-top: var(--spray-yellow);
     --bubble-bottom: var(--spray-magenta);
+    /* Plum 3D, not the orange in the middle of the ramp (R106 theme pass). */
+    --bubble-x1: #8a2a5c;
+    --bubble-x2: #4d1838;
 }
 /* The original phosphor look, kept for nostalgia. */
 [data-theme='green'] {
@@ -245,8 +253,12 @@
     --title-x1: #00a82b;
     --title-x2: #005c17;
     --title-spray: #00ff41;
-    --bubble-top: #b6ffc8;
-    --bubble-bottom: #00ff41;
+    /* Bubble (R106 theme pass): the phosphor green under a white outline, its pale top band gone. */
+    --bubble-top: #00ff41;
+    --bubble-bottom: #00a82b;
+    --bubble-outline: #e6ffe9;
+    --bubble-x1: #005c17;
+    --bubble-x2: #00330d;
 }
 
 /* ---------- ANSI art (AnsiTitle.astro / src/lib/ansi) ---------- */
@@ -430,14 +442,25 @@ html[data-title-style='wild'] .ansi-title__set[data-set='wild'] {
 [data-piece='bubble'] .p-d3 {
     fill: color-mix(in oklab, var(--bubble-bottom) 25%, transparent);
 }
+[data-piece='bubble'] .p-ol {
+    fill: var(--bubble-outline, var(--title-outline));
+}
 [data-piece='bubble'] .p-x1 {
-    fill: var(--title-x1);
+    fill: var(--bubble-x1, var(--title-x1));
 }
 [data-piece='bubble'] .p-x2 {
-    fill: color-mix(in oklab, var(--title-x2) 75%, transparent);
+    fill: color-mix(in oklab, var(--bubble-x2, var(--title-x2)) 75%, transparent);
 }
 [data-piece='bubble'] .p-os {
     opacity: 0.55;
+}
+/* Lettering v2 bubble (letters.ts, R106): the ramp above, one band down, under a lifted top band
+   (p-f9, which the original never draws), and its 3D opaque over the backdrop cloud. */
+[data-piece='bubble'] .p-f9 {
+    fill: color-mix(in oklab, var(--bubble-top) 80%, #fff);
+}
+[data-piece='bubble'][data-look] .p-x2 {
+    fill: color-mix(in oklab, var(--bubble-x2, var(--title-x2)) 85%, var(--title-ink));
 }
 
 /* ---------- Wall pieces (wall.ts, R32) ---------- */
@@ -513,10 +536,12 @@ html[data-accessibility-wall] .wall-piece {
 /* 3: a dark ink outline instead of white (a throw-up look). */
 .wp-v3 {
     --title-outline: var(--title-ink);
+    --bubble-outline: var(--title-ink);
 }
 /* 4: the accent as outline, a narrower ramp. */
 .wp-v4 {
     --title-outline: var(--accent);
+    --bubble-outline: var(--accent);
     --bubble-top: var(--wp-hi);
     --bubble-bottom: var(--wp-mid);
 }
