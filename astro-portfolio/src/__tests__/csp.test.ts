@@ -44,6 +44,6 @@ describe('content security policy (R69)', () => {
         expect(out).toMatch(
             /<head><meta charset="UTF-8"><meta http-equiv="content-security-policy" content="[^"]+"><script>/,
         );
-        expect(() => withCsp('<p>no head</p>')).toThrow();
+        expect(() => withCsp('<p>no head</p>')).toThrow('no <head>');
     });
 });

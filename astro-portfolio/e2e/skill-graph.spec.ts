@@ -119,7 +119,7 @@ test('graph card anchors to its node and keeps following it', async ({ page, isM
 test('graph has no job nodes; jobs appear as "Used at" on the card', async ({ page }) => {
     await openSkills(page, 'list');
     await expect(page.locator('.skill-category h3', { hasText: 'Experience' })).toHaveCount(0);
-    const chip = page.locator('.skill-list li[data-skill="Python"]');
+    const chip = page.locator('.skill-list [data-skill="Python"]');
     await chip.scrollIntoViewIfNeeded();
     await settle(page);
     if (await canHover(page)) await chip.hover();
@@ -131,7 +131,7 @@ test('graph has no job nodes; jobs appear as "Used at" on the card', async ({ pa
 
 test('list card stays attached to its chip when the page scrolls', async ({ page }) => {
     await openSkills(page, 'list');
-    const chip = page.locator('.skill-list li[data-skill="AWS"]');
+    const chip = page.locator('.skill-list [data-skill="AWS"]');
     await chip.scrollIntoViewIfNeeded();
     await settle(page);
     // Keyboard focus (desktop) / tap (touch) keep the card open while the page scrolls —

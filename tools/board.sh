@@ -57,9 +57,11 @@ size_opt() {
 }
 
 # All non-archived cards as TSV: itemId  type  contentId  number  status  priority  size  title
+# Pages through the board (100 per page). gh --paginate only advances on a variable named $endCursor.
 items_tsv() {
   gh api graphql -f query='
-    query($p: ID!) { node(id: $p) { ... on ProjectV2 { items(first: 100) { nodes {
+    query($p: ID!, $endCursor: String) { node(id: $p) { ... on ProjectV2 {
+      items(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes {
       id
       status:   fieldValueByName(name: "Status")   { ... on ProjectV2ItemFieldSingleSelectValue { name } }
       priority: fieldValueByName(name: "Priority") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
@@ -69,7 +71,7 @@ items_tsv() {
         ... on DraftIssue  { id title }
         ... on Issue       { id number title }
         ... on PullRequest { id number title }
-      } } } } } }' -f p="$PROJECT" --jq '.data.node.items.nodes[] |
+      } } } } } }' --paginate -f p="$PROJECT" --jq '.data.node.items.nodes[] |
       [.id, .content.__typename, .content.id, (.content.number // "-"), (.status.name // "-"),
        (.priority.name // "-"), (.size.name // "-"), .content.title] | @tsv'
 }

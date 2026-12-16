@@ -158,9 +158,9 @@
     --ui-2: var(--spray-aqua);
     --ui-3: var(--spray-forest);
     --accent: var(--spray-magenta);
-    /* Title pieces (piece.ts, R25): a five-stop fill borrowed from the reference burners (ice →
-       cyan → royal blue → violet → magenta, no yellow), lime accent cuts, a dark ink line, a white
-       outline and deep indigo 3D. */
+    /* Title pieces (wild.ts): a five-stop fill borrowed from the reference burners (ice → cyan →
+       royal blue → violet → magenta, no yellow), a dark ink line, a white outline and deep indigo
+       3D. --title-cut is the lime accent the paint kit offers. */
     --title-top: #9ff0ff;
     --title-hi: var(--spray-cyan);
     --title-mid: #2f6bff;
@@ -172,7 +172,7 @@
     --title-x1: #7b3fe4;
     --title-x2: #3b2385;
     --title-spray: var(--spray-lavender);
-    /* Bubble pieces (R28, the original title look): a 2-stop fill, top → bottom. */
+    /* Bubble pieces (bubble.ts): a 2-stop fill, top → bottom. */
     --bubble-top: var(--spray-cyan);
     --bubble-bottom: var(--spray-magenta);
 }
@@ -209,8 +209,13 @@
     --title-x1: #3346b8;
     --title-x2: #1d2766;
     --title-spray: var(--ansi-steel);
-    --bubble-top: #c9d3f2;
-    --bubble-bottom: var(--ansi-blue);
+    /* Bubble (R106 theme pass): a deeper ramp under a near-white outline, so the letters' edges don't
+       melt into a pale fill, and 3D a step darker than the ramp's bottom. */
+    --bubble-top: #8fb7ff;
+    --bubble-bottom: #3346b8;
+    --bubble-outline: #eef2ff;
+    --bubble-x1: #1d2766;
+    --bubble-x2: #10173f;
 }
 [data-theme='sunset'] {
     --ui: var(--spray-orange);
@@ -228,6 +233,9 @@
     --title-spray: var(--spray-orange);
     --bubble-top: var(--spray-yellow);
     --bubble-bottom: var(--spray-magenta);
+    /* Plum 3D, not the orange in the middle of the ramp (R106 theme pass). */
+    --bubble-x1: #8a2a5c;
+    --bubble-x2: #4d1838;
 }
 /* The original phosphor look, kept for nostalgia. */
 [data-theme='green'] {
@@ -245,8 +253,12 @@
     --title-x1: #00a82b;
     --title-x2: #005c17;
     --title-spray: #00ff41;
-    --bubble-top: #b6ffc8;
-    --bubble-bottom: #00ff41;
+    /* Bubble (R106 theme pass): the phosphor green under a white outline, its pale top band gone. */
+    --bubble-top: #00ff41;
+    --bubble-bottom: #00a82b;
+    --bubble-outline: #e6ffe9;
+    --bubble-x1: #005c17;
+    --bubble-x2: #00330d;
 }
 
 /* ---------- ANSI art (AnsiTitle.astro / src/lib/ansi) ---------- */
@@ -379,9 +391,6 @@ html[data-title-style='wild'] .ansi-title__set[data-set='wild'] {
 .p-sp {
     fill: #fff;
 }
-.p-cu {
-    fill: var(--title-cut);
-}
 .p-os {
     fill: var(--title-spray);
     opacity: 0.6;
@@ -392,9 +401,9 @@ html[data-title-style='wild'] .ansi-title__set[data-set='wild'] {
     fill: color-mix(in oklab, var(--title-hi) 24%, transparent);
 }
 
-/* Bubble pieces (bubble.ts, R28): the original title generator's colours. Eight fill rows from
-   --bubble-top to --bubble-bottom, the bottom row a ▓ shade (p-f8), white outline, a dark seam where a
-   letter runs under the one in front, violet 3D (the far step a ▓ shade), drips fading ▓ ▒ ░. */
+/* Bubble pieces (bubble.ts): eight fill bands from --bubble-top to --bubble-bottom, the bottom row a ▓
+   shade (p-f8), white outline (--bubble-outline where a theme sets one), violet 3D, drips fading
+   ▓ ▒ ░. */
 [data-piece='bubble'] .p-f0 {
     fill: var(--bubble-top);
 }
@@ -430,14 +439,15 @@ html[data-title-style='wild'] .ansi-title__set[data-set='wild'] {
 [data-piece='bubble'] .p-d3 {
     fill: color-mix(in oklab, var(--bubble-bottom) 25%, transparent);
 }
+[data-piece='bubble'] .p-ol {
+    fill: var(--bubble-outline, var(--title-outline));
+}
 [data-piece='bubble'] .p-x1 {
-    fill: var(--title-x1);
+    fill: var(--bubble-x1, var(--title-x1));
 }
+/* The far 3D step: opaque, so it reads over the backdrop cloud. */
 [data-piece='bubble'] .p-x2 {
-    fill: color-mix(in oklab, var(--title-x2) 75%, transparent);
-}
-[data-piece='bubble'] .p-os {
-    opacity: 0.55;
+    fill: color-mix(in oklab, var(--bubble-x2, var(--title-x2)) 85%, var(--title-ink));
 }
 
 /* ---------- Wall pieces (wall.ts, R32) ---------- */
@@ -513,10 +523,12 @@ html[data-accessibility-wall] .wall-piece {
 /* 3: a dark ink outline instead of white (a throw-up look). */
 .wp-v3 {
     --title-outline: var(--title-ink);
+    --bubble-outline: var(--title-ink);
 }
 /* 4: the accent as outline, a narrower ramp. */
 .wp-v4 {
     --title-outline: var(--accent);
+    --bubble-outline: var(--accent);
     --bubble-top: var(--wp-hi);
     --bubble-bottom: var(--wp-mid);
 }
@@ -1798,8 +1810,16 @@ html:has(dialog.lightbox[open]) {
     flex-wrap: wrap;
     gap: 0.4rem;
 }
+/* Each chip is a button (R87) in its own <li>; the <li> only holds it. */
 .skill-list li {
+    display: flex;
+}
+.skill-list button {
+    font: inherit;
     font-size: 0.8rem;
+    letter-spacing: inherit;
+    text-align: inherit;
+    margin: 0;
     padding: 0.3rem 0.7rem;
     background: var(--bg-elevated);
     border: 1px solid var(--border);
@@ -1812,24 +1832,24 @@ html:has(dialog.lightbox[open]) {
         color 0.2s var(--ease);
 }
 /* --cat is the skill's category colour, set inline per chip. */
-.skill-list li:hover,
-.skill-list li:focus-visible,
-.skill-list li.is-active {
+.skill-list button:hover,
+.skill-list button:focus-visible,
+.skill-list button.is-active {
     border-color: var(--cat, var(--ui));
     color: var(--cat, var(--ui));
     background: color-mix(in srgb, var(--cat, var(--ui)) 12%, transparent);
     box-shadow: 0 0 10px color-mix(in srgb, var(--cat, var(--ui)) 45%, transparent);
     outline: none;
 }
-.skill-list li.is-related {
+.skill-list button.is-related {
     border-color: color-mix(in srgb, var(--cat) 60%, transparent);
     color: var(--cat);
 }
-.skill-list li.is-dimmed {
+.skill-list button.is-dimmed {
     opacity: 0.28;
 }
 @media (max-width: 768px) {
-    .skill-list li {
+    .skill-list button {
         padding: 0.55rem 0.8rem; /* ≥44px-ish tap rows with the wrap gap */
     }
 }
@@ -3088,7 +3108,11 @@ html[data-title-style='wild'] .accessibility-preview__piece[data-piece='wild'] {
     border-top: 1px solid var(--border);
 }
 .accessibility-menu__foot button,
-.paint-menu__foot button {
+.paint-menu__foot button,
+.paint-menu__link {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
     min-height: 44px;
     padding: 0 1rem;
     font-family: var(--font-display);
@@ -3224,7 +3248,11 @@ html[data-title-style='wild'] .accessibility-preview__piece[data-piece='wild'] {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
-.paint-fab--menu {
+.paint-fab[hidden] {
+    display: none;
+}
+.paint-fab--menu,
+.paint-fab--undo {
     min-width: 44px;
     width: 44px;
     height: 44px;
@@ -3452,6 +3480,49 @@ html[data-reduce-motion] :is(.paint-kit, .paint-menu, .paint-layer, .paint-captu
 }
 .paint-cap svg path {
     stroke: currentColor;
+}
+/* The chisel's nib dial (R101). */
+.paint-nib {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+}
+.paint-nib[hidden] {
+    display: none;
+}
+.paint-nib__text {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0;
+}
+.paint-dial {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    background: var(--bg-elevated);
+    border: 2px solid var(--border-bright);
+    cursor: grab;
+    touch-action: none;
+}
+.paint-dial:active {
+    cursor: grabbing;
+}
+.paint-dial:hover,
+.paint-dial:focus-visible {
+    border-color: var(--ui-2);
+}
+.paint-dial:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.paint-dial__ring {
+    fill: var(--ui-2);
+}
+.paint-dial__nib {
+    fill: var(--paint-color, var(--ui));
 }
 .paint-seg {
     display: grid;

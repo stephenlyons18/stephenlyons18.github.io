@@ -47,7 +47,7 @@ test('touch scrubber: appears on scroll, dragging it scrolls the page, then it h
     await expect(thumb).toHaveCSS('opacity', '1');
     const t = (await thumb.boundingBox())!;
     const cdp = await page.context().newCDPSession(page);
-    const touch = (type: string, y?: number) =>
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
         cdp.send('Input.dispatchTouchEvent', {
             type,
             touchPoints: y === undefined ? [] : [{ x: t.x + t.width / 2, y }],

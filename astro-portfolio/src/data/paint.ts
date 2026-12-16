@@ -53,7 +53,7 @@ export const CAPS: CapInfo[] = [
     {
         id: 'chisel',
         label: 'Chisel',
-        desc: 'Chisel cap: a flat slot, thick or thin with the stroke.',
+        desc: 'Chisel cap: a flat slot, thick or thin with the stroke. Turn the nib with the dial.',
         cm: [1.5, 8],
     },
     {
@@ -66,12 +66,13 @@ export const CAPS: CapInfo[] = [
 ];
 /**
  * Drips: how much wet paint a cell holds before it sags into a run (in coats; one coat is a solid
- * █ cell). Lower means runnier.
+ * █ cell). Lower means runnier. Some leaves room to hold the can until the colour is full (R105)
+ * before it runs; Lots runs almost at once.
  */
 export type DripsId = 'off' | 'some' | 'lots';
 export const DRIPS: { id: DripsId; label: string; threshold: number }[] = [
     { id: 'off', label: 'Off', threshold: Infinity },
-    { id: 'some', label: 'Some', threshold: 2.4 },
+    { id: 'some', label: 'Some', threshold: 3 },
     { id: 'lots', label: 'Lots', threshold: 1.3 },
 ];
 
@@ -133,6 +134,8 @@ export interface PaintSettings {
     flow: FlowId;
     /** Off: paint fades away a moment after it lands. On: it stays for the visit. */
     keep: boolean;
+    /** The chisel's nib, degrees counter-clockwise from horizontal (R101): 0–179, 45 is /. */
+    angle: number;
 }
 export const PAINT_DEFAULTS: PaintSettings = {
     color: '--title-hi',
@@ -141,6 +144,7 @@ export const PAINT_DEFAULTS: PaintSettings = {
     drips: 'some',
     flow: 'normal',
     keep: false,
+    angle: 45,
 };
 
 /** localStorage: the settings, and whether the Shift + scroll tip has done its job. */
@@ -175,5 +179,9 @@ export function readSettings(raw: string | null): PaintSettings {
         drips: DRIPS.some((x) => x.id === v.drips) ? (v.drips as DripsId) : d.drips,
         flow: FLOWS.some((x) => x.id === v.flow) ? (v.flow as FlowId) : d.flow,
         keep: typeof v.keep === 'boolean' ? v.keep : d.keep,
+        angle:
+            typeof v.angle === 'number' && Number.isFinite(v.angle)
+                ? ((Math.round(v.angle) % 180) + 180) % 180
+                : d.angle,
     };
 }

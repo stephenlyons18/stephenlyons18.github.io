@@ -4,17 +4,15 @@ import { DEFAULT_THEME, THEMES, TITLE_STYLES, findTheme, findTitleStyle } from '
 import { WALL_THEMES } from '../lib/ansi/wall';
 
 const css = readFileSync(new URL('../styles/global.css', import.meta.url), 'utf8');
-const layout = readFileSync(new URL('../layouts/BaseLayout.astro', import.meta.url), 'utf8');
 
 describe('themes (src/data/themes.ts)', () => {
-    test('every theme has its CSS block, its wall tile, and the pre-paint script knows it', () => {
+    test('every theme has its CSS block and its wall tile (prePaint.test covers the pre-paint script)', () => {
         for (const t of THEMES) {
             const block = css.match(new RegExp(`\\[data-theme='${t.id}'\\][^{]*\\{([^}]*)\\}`));
             expect(block, t.id).not.toBeNull();
             if (t.id !== DEFAULT_THEME) {
                 expect(block![1], t.id).toContain('--title-top');
                 expect(block![1], t.id).toContain('--bubble-top');
-                expect(layout, t.id).toMatch(new RegExp(`\\(([a-z|]*\\|)?${t.id}(\\|[a-z|]*)?\\)`));
             }
             expect(WALL_THEMES[t.id], t.id).toBeDefined();
         }
@@ -43,6 +41,5 @@ describe('themes (src/data/themes.ts)', () => {
         expect(findTitleStyle('Wildstyle')).toBe('wild');
         expect(findTitleStyle('bubble')).toBe('bubble');
         expect(findTitleStyle('x')).toBeUndefined();
-        expect(layout).toContain("localStorage.getItem('sl-title-style') === 'wild'");
     });
 });

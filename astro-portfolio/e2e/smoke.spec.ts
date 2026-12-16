@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { PAGES } from './pages';
+import { ART_PAGES, PAGES } from './pages';
 
 test.beforeEach(async ({ context }) => {
     // Skip the once-per-session boot animation so tests start on the real page.
@@ -35,7 +35,8 @@ for (const path of PAGES) {
                         (e.closest('.ansi-title') as HTMLElement).clientWidth,
                 ),
         );
-        expect(art.length, 'a visible title piece').toBeGreaterThan(0);
+        if (ART_PAGES.includes(path))
+            expect(art.length, 'a visible title piece').toBeGreaterThan(0);
         for (const over of art)
             expect(over, 'ANSI art wider than its container (px)').toBeLessThanOrEqual(1);
         expect(problems).toEqual([]);

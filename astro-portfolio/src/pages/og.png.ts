@@ -1,6 +1,6 @@
 /**
  * /og.png — the 1200 × 630 social preview, drawn at build time from the same ANSI art as the site
- * (the default theme's bubble look) and rasterised by sharp. Pure rects, so no font is needed.
+ * (the default theme's bubble lettering) and rasterised by sharp. Pure rects, so no font is needed.
  */
 import type { APIRoute } from 'astro';
 import sharp from 'sharp';
@@ -21,8 +21,9 @@ const mix = (a: string, b: string, t: number) => {
         .join('')}`;
 };
 
-// The default theme's bubble colours (R28: the hero's look), as global.css resolves them (no CSS in
-// sharp): eight rows cyan → magenta, white outline, violet 3D, drips fading out over the wall.
+// The default theme's bubble colours, as global.css resolves them (no CSS in sharp): eight bands
+// cyan → magenta, white outline, violet 3D, drips fading out over the wall, white sparkles and the
+// backdrop cloud.
 const [TOP, BOTTOM, BG] = ['#22c7ff', '#ff3d9a', '#070b12'];
 const COLORS: Partial<Record<PieceClass, string>> = {
     ...Object.fromEntries(
@@ -33,12 +34,12 @@ const COLORS: Partial<Record<PieceClass, string>> = {
     'p-d1': mix(BOTTOM, BG, 0.25),
     'p-d2': mix(BOTTOM, BG, 0.5),
     'p-d3': mix(BOTTOM, BG, 0.75),
-    'p-ik': '#060914',
     'p-ol': '#eef6ff',
     'p-x1': '#7b3fe4',
-    'p-x2': mix('#3b2385', BG, 0.25),
+    'p-x2': mix('#3b2385', '#060914', 0.15),
     'p-sh': '#ffffff',
-    'p-os': mix('#b99cff', BG, 0.45),
+    'p-sp': '#ffffff',
+    'p-bg': mix(BG, TOP, 0.24),
 };
 
 /** A piece placed at (x, y), scaled to `width` px. Returns its SVG and drawn height. */

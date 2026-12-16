@@ -17,6 +17,11 @@ you posted until it's fixed, and credit you in the advisory unless you'd rather 
 The same contact is published at
 [`/.well-known/security.txt`](https://stephenlyons.dev/.well-known/security.txt) (RFC 9116).
 
+## Audit
+
+The latest security and performance audit (OWASP Top 10:2025, live checks, what GitHub Pages can't set) is
+[`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md).
+
 ## Supported versions
 
 Only the live site, built from `main`, is supported. Archived branches (`archive/old-html`, `pr-media`)

@@ -40,7 +40,7 @@ export function findTheme(name: string): Theme | undefined {
 
 export type TitleStyle = 'bubble' | 'wild';
 export const TITLE_STYLES: { id: TitleStyle; label: string; desc: string; aliases: string[] }[] = [
-    { id: 'bubble', label: 'Bubble', desc: 'the original pixel bubble letters', aliases: [] },
+    { id: 'bubble', label: 'Bubble', desc: 'pixel bubble letters', aliases: [] },
     {
         id: 'wild',
         label: 'Wildstyle',
@@ -55,6 +55,10 @@ export function findTitleStyle(name: string): TitleStyle | undefined {
     return TITLE_STYLES.find((s) => s.id === n || s.aliases.includes(n))?.id;
 }
 
-/** localStorage keys (BaseLayout's inline script repeats them: it runs before any bundle). */
+/** localStorage keys, shared by the menu, the terminal and the pre-paint script (src/lib/prePaint.ts). */
 export const THEME_KEY = 'sl-theme';
 export const TITLE_STYLE_KEY = 'sl-title-style';
+/** The accessibility menu's switches, as JSON. */
+export const ACCESSIBILITY_KEY = 'sl-accessibility';
+/** Its key before R49; the pre-paint script moves old settings across once. */
+export const LEGACY_ACCESSIBILITY_KEY = 'sl-a11y';

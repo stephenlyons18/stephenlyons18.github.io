@@ -1,0 +1,76 @@
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    "plugins": [
+        "typescript",
+        "unicorn",
+        "oxc",
+        "react",
+        "jsx-a11y",
+        "import",
+        "promise"
+    ],
+    "categories": {
+        "correctness": "error",
+        "suspicious": "warn",
+        "perf": "warn"
+    },
+    "rules": {
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "warn",
+        "react/react-in-jsx-scope": "off",
+        "unicorn/no-array-sort": "off",
+        "unicorn/no-array-reverse": "off",
+        "unicorn/consistent-function-scoping": "off",
+        "unicorn/prefer-add-event-listener": "off",
+        "eslint/no-underscore-dangle": "off",
+        "import/no-unassigned-import": "off",
+        "import/no-named-as-default": "off",
+        "jsx-a11y/prefer-tag-over-role": "off",
+        "oxc/no-map-spread": "off",
+        "eslint/no-shadow": [
+            "warn",
+            {
+                "allow": [
+                    "_"
+                ]
+            }
+        ]
+    },
+    "overrides": [
+        {
+            "files": [
+                "src/**/*.test.ts"
+            ],
+            "plugins": [
+                "vitest"
+            ],
+            "rules": {
+                "vitest/valid-expect": [
+                    "error",
+                    {
+                        "maxArgs": 2
+                    }
+                ],
+                "vitest/no-conditional-expect": "off"
+            }
+        },
+        {
+            "files": [
+                "e2e/**/*.ts",
+                ".shot.mjs"
+            ],
+            "rules": {
+                "eslint/no-await-in-loop": "off",
+                "eslint/no-shadow": "off",
+                "eslint/no-empty-pattern": "off"
+            }
+        }
+    ],
+    "ignorePatterns": [
+        "dist/**",
+        "public/scripts/**",
+        ".astro/**",
+        "test-results/**",
+        "playwright-report/**"
+    ]
+}

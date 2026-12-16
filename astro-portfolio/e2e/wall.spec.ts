@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { PAGES } from './pages';
+import { ART_PAGES } from './pages';
 
 // Wall pieces (wall.ts, R32): random graffiti in the free wall, different every visit, re-rolled
 // by a new theme, untouched by a heading-style switch, never over content.
@@ -66,7 +66,17 @@ const contentHits = (page: Page) =>
         return [...new Set(out)];
     });
 
-for (const path of PAGES) {
+test('/canvas/: the canvas covers the wall, so no pieces and no pool fetched', async ({ page }) => {
+    const pool: string[] = [];
+    page.on('request', (r) => r.url().includes('wall-pieces') && pool.push(r.url()));
+    await page.goto('/canvas/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(1500);
+    expect(pool).toEqual([]);
+    await expect(page.locator('.wall-piece')).toHaveCount(0);
+});
+
+for (const path of ART_PAGES) {
     test(`${path}: pieces sit in empty wall, never over content`, async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' }); // all visible, nothing moving
         await page.goto(path);

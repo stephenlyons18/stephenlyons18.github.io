@@ -31,9 +31,13 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The build job never pushes: don't leave the token in .git/config for the build scripts.
+          persist-credentials: false
 
       # pnpm version comes from `packageManager` in astro-portfolio/package.json.
       - name: Setup pnpm
@@ -99,6 +103,7 @@ jobs:
     name: Deploy to build branch
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
 

@@ -33,8 +33,8 @@ hand-offs. The board and PRs are the coordination layer.
   passed, with no bypass. CI skips PRs that touch neither `astro-portfolio/` nor workflows, so for one of those
   run `gh workflow run ci.yml --ref <head-branch>` to put the check on its head commit.
 - `dev`: integration. Default base for normal work.
-- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **No epic is open now**: the
-  last one, `epic/hardening` (R68–R71), merged into `dev` in #110. While an epic exists, work-item branches are cut from
+- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **None open now.** The last one,
+  `epic/canvas` (R92–R108: canvas mode and the title lettering), merged into `dev` in #129. While an epic exists, work-item branches are cut from
   it and PR into it. When the epic is done, it PRs into `dev` as one grouped PR (that's where the user signs off),
   and the branch is deleted after merge. With no epic open, items branch from and PR into `dev`.
 - Archive and media branches are never merged: `archive/old-html` (the pre-Astro site), `pr-media` (PR screenshots).
@@ -96,11 +96,13 @@ that builds or tests.
 
 ## Toolchain
 
-Node ≥ 22.12 (CI uses 22; newer works locally), **pnpm** (version pinned by `packageManager`; use `corepack
+Node ≥ 22.23.4, which Astro 7 requires (CI uses the latest 22; newer works locally), **pnpm** (version pinned by `packageManager`; use `corepack
 enable` or a matching global pnpm), `gh` with `repo`, `workflow` and `project` scopes. Never use npm or yarn
 here, and never commit a `package-lock.json`. Install scripts are allow-listed in `pnpm-workspace.yaml`
-(`onlyBuiltDependencies`), which also holds security `overrides`. Each override says why; drop it once the
-parent ships the fix.
+(`onlyBuiltDependencies`, with `strictDepBuilds` failing the install on an unlisted one), which also holds security
+`overrides` (each names its parent and advisories; drop it once the parent ships the fix) and the supply-chain policy:
+a version must be a day old (`minimumReleaseAge`), keep its provenance (`trustPolicy: no-downgrade`), and come from
+the registry unless it's a direct dependency (`blockExoticSubdeps`).
 
 Playwright needs Chromium: `pnpm exec playwright install chromium`. On a Linux/WSL box without sudo, Chromium
 can fail with `libnspr4.so`/`libnss3.so` missing. Unpack those `.deb`s to a local dir and export
@@ -113,6 +115,8 @@ All of these are cheap, so run them. Don't hand back unverified work.
 ```bash
 pnpm install --frozen-lockfile  # ~5s
 pnpm test           # Vitest unit tests, <1s. Data integrity + build-time art generators.
+pnpm lint           # Oxlint (.oxlintrc.json), warnings fail. A disable comment names its rule and says why.
+pnpm typecheck      # astro sync (Astro's generated types), then tsc --noEmit over every .ts/.tsx (astro check doesn't support TypeScript 7 yet).
 pnpm build          # ~4s. esbuild scripts → astro build → postbuild.mjs (relative paths, CSP meta)
 pnpm e2e            # Playwright vs the built site, 3 device projects (desktop/laptop/mobile). Build first.
 pnpm format         # Prettier (config: .prettierrc.json). CI runs format:check.
@@ -137,6 +141,11 @@ pnpm preview        # serve dist/
   focus), `urls` (clean directory URLs, nested 404), `wall` (pieces never over content, spray once), `motion`
   (tilt, draggable art), `accessibility-menu`, `headings` (style/colour switching, both styles fit and pass axe),
   `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
+  `resilience` (storage blocked: no errors, nav, menus, terminal and paint still work),
+  `canvas` (open from the menu, paint, kept per spot across reloads, a new colour covering the old and undo leaving
+  nothing behind, build-up shades, spot/wear/variant, theme and reduced motion
+  from the header menus, PNG export, Clear, axe, Back returns to the page, zoom/pan by keys, the wheel, Space,
+  middle button, bar, map and pinch with paint landing under the pointer, touch),
   `budget` (bytes per page by kind vs `e2e/budget.json`, plus LCP/CLS/blocking time on a throttled phone) and
   `perf` (scroll frame timing, composited layers at rest).
   - The last two run after the functional tests, in the `budget-*` and then `perf-*` projects, so they measure
@@ -148,7 +157,7 @@ pnpm preview        # serve dist/
 ## Architecture
 
 - `src/layouts/BaseLayout.astro` wraps every page (`fixedFooter`, `fullFooter`, `showHeader`,
-  `showScrollProgress` props; the last also gives touch screens the right-edge scrub grip). Pages: `index`, `about`, `projects`, `contact`, `404`.
+  `showScrollProgress` props; the last also gives touch screens the right-edge scrub grip). Pages: `index`, `about`, `projects`, `contact`, `canvas` (R99; a tool page: no footer, not in the nav, in `ROUTES` with `nav: false`), `404`.
 - `src/scripts/site.ts`, `terminal.ts`, `fx.ts`, `wall.ts` and `paint.ts` are bundled by **esbuild** (not Astro) into IIFEs at
   `public/scripts/` (generated, git-ignored).
   - Only `site.js` is in the page (`<script is:inline defer>`).
@@ -158,6 +167,25 @@ pnpm preview        # serve dist/
     when the page has kept paint. Never under reduced motion. Its rAF loop runs only while a can is held, a drip
     runs or paint fades, then stops. Paint logic (caps, surface, drips) is pure and unit-tested in
     `src/lib/paint/`; options in `src/data/paint.ts`; the kit and menu are static in `PaintKit.astro`.
+    Undo (R98): the surface journals each cell a step (a stroke and its drips, or a Clear) first changes,
+    and undo/redo swap those back (`src/lib/paint/undo.ts`). Anything that changes paint cells must go
+    through `Surface` methods, or undo won't see it. A run still going when a new stroke is kept paints
+    into that stroke (R102), so each cell's journal stays in time order. A cell is redrawn when its dots,
+    colours or shades change (`Chunk.shown`); add any new per-cell visual to that key. Paint builds up
+    (R103): each cell's `build` picks one of three shades of its colour (`src/lib/paint/build.ts`).
+  - The canvas (R93) is its own page since R99, `src/pages/canvas.astro`, which the menu's **Open canvas**
+    links to. It links `canvas.css` and runs `canvas.js` parser-blocking after its markup, so the spot is drawn
+    before first paint (`<link rel="expect" blocking="render">`); a cross-document view transition typed
+    `canvas` dissolves it in over the old page (an ordered-dither mask from `src/lib/canvas/dissolve.ts`,
+    gradients, not images, which aren't decoded in time). canvas.ts asks site.js for paint.js by firing the
+    paint menu's `toggle` event, and paint.ts fires `sl-paint-ready` once loaded. paint.ts paints the board through `window.slPaint.board()`
+    (types in `src/scripts/paintApi.ts`, type-only, so `site.js` gains no bytes), keeping each spot's paint in
+    localStorage (`sl-canvas-art:<spot>`, gzipped by `src/lib/paint/pack.ts`). Canvas styles live in
+    `src/styles/canvas.css`, not `global.css`, so pages don't carry them. Wall pieces skip the canvas page
+    (no pool fetched), and `ART_PAGES` in `e2e/pages.ts` leaves it out of the title-art and wall checks.
+    Zoom and pan (R100; the plain wheel zooms since R104) are one transform on `.canvas__view` (maths in `src/lib/canvas/view.ts`), which holds
+    the spot and the paint: paint.ts maps the pointer back through `BoardOpts.view()` and measures the
+    layout box (`offsetWidth`), so cells never change with the zoom. Spots are drawn by `src/lib/canvas/` (below).
   - It loads `fx.js` (Motion's `motion/mini` + `spring`: card tilt, draggable art, touch focus) on idle,
     only on pages with something to animate and never under reduced motion. Animation code goes in `fx.ts`
     or CSS, compositor-only (transform/opacity), and stops under `data-reduce-motion`.
@@ -180,18 +208,30 @@ pnpm preview        # serve dist/
     - No `backdrop-filter` or full-screen fixed overlays.
     - Scroll-linked UI uses CSS scroll-driven animations. Write `animation-timeline` in its own rule: the CSS
       minifier folds it into the `animation` shorthand, which browsers reject.
+  - **Storage never throws (R81).** Read and write localStorage/sessionStorage only through
+    `src/scripts/storage.ts` (`readStore`/`writeStore`): with site data blocked, even touching `localStorage`
+    throws. `site.ts` starts each feature in its own try, so one failure can't stop the rest.
   `terminal.ts` exposes `window.openTerminal` and `window.runInElement` (the hero terminal reuses the same
   command engine). New commands go in `terminal.ts` only.
 - **React islands** only where interaction warrants it: `SkillGraph.tsx` (about, `client:visible`) is the
-  only one. The project lightbox is a native `<dialog>` (`Lightbox.astro`). Everything else is static HTML. Reach for vanilla TS or
+  only one. Its model, camera, simulation and canvas drawing are pure modules in `src/lib/skillGraph/` (unit-tested,
+  including a settled layout with 0 label overlaps); `ListView.tsx` and `SkillCard.tsx` sit beside it. Effects call
+  ref-reading functions through `useEffectEvent`, not suppressed dependency lists. The project lightbox is a native `<dialog>` (`Lightbox.astro`). Everything else is static HTML. Reach for vanilla TS or
   CSS before adding an island, and never hydrate on every page.
 - **Content is typed data**, one source per concept: `src/data/projects.ts`, `src/data/skills.ts` (weight 1–10
   → node radius; `connections` must be **bidirectional**, which tests enforce), and job history. Pages, the
   terminal and the graph all read from these, so never hand-copy content into a second place.
+- **Canvas surfaces** (R92) are pure generators in `src/lib/canvas/` (cells, dither, tooth; any size, seeded),
+  with the spots, wear and colour slots in `src/data/canvas.ts`. They run in the browser (the canvas draws a
+  spot once per open, resize or theme change), so keep them linear in cells.
 - **Build-time art** lives in `src/lib/` (pure TS, unit-tested). It is rendered by Astro components into
   static, `aria-hidden` art with a real text equivalent, so art costs zero runtime JS. Title pieces
   (`src/lib/ansi/piece.ts`, `bubble.ts`) are inline SVG on a half-block grid, drips and dividers are text
-  cells, and the wall is a baked PNG tile. Wall pieces (R32) are random per visit: drawn at build time
+  cells, and the wall is a baked PNG tile. `renderPiece` draws bubble with `bubble.ts` and wildstyle with
+  `wild.ts`, both on `font.ts` (R106; one look per style since R108, and the titles' cells are locked by
+  `pieces.test.ts`, so a visible change fails a test until its lock is updated). The original looks are at the
+  git tag `lettering-original`.
+  Wall pieces (R32) are random per visit: drawn at build time
   into a pool (`wallPool.ts` → `/art/wall-pieces.json`), then `src/scripts/wall.ts` picks, colours and
   places them on idle, only in free wall. Never run the renderer in the browser (long tasks on phones).
   `wall.spec` fails if one overlaps any visible text or control, at any size.
@@ -202,11 +242,12 @@ pnpm preview        # serve dist/
     `llms-full.txt` (llmstxt.org) and `.well-known/security.txt` (RFC 9116, from `SECURITY` in `site.ts`; its
     Expires moves forward with each deploy, so a year without a deploy lets it lapse).
   - `og.png` is the hero piece (`src/lib/ansi/piece.ts` → `pieceToSvg` with fixed colours) rasterised by sharp.
-  - A new page needs a `ROUTES` entry; `seo.spec` checks the meta, JSON-LD, sitemap and one `<h1>` with no
+  - A new page needs a `ROUTES` entry and its llms.txt line in `BLURBS` (kept out of `ROUTES`, which the
+    terminal bundles; a unit test checks every route has one); `seo.spec` checks the meta, JSON-LD, sitemap and one `<h1>` with no
     skipped heading levels.
 - `scripts/postbuild.mjs` rewrites absolute URLs in `dist/*.html` to relative ones, and links pages by their
   **directory URL** (`../about/`), so the address bar never shows `index.html`. It finds routes on disk; a new page
-  needs only its `ROUTES` entry (nav, terminal `cd`, sitemap and llms.txt read it).
+  needs only its `ROUTES` entry and `BLURBS` line (nav, terminal `cd`, sitemap and llms.txt read them).
 - **Content-Security-Policy (R69)** is a `<meta>` tag (GitHub Pages can't send headers) that `postbuild.mjs` adds last,
   from `scripts/csp.mjs`: the policy plus a sha256 for each inline `<script>` and `<style>` the page ships, so an
   injected script never runs. It isn't Astro's `security.csp`, which hashes before postbuild edits inline styles.
@@ -217,13 +258,14 @@ pnpm preview        # serve dist/
 
 | Workflow           | Trigger                        | Does                                                                         |
 | ------------------ | ------------------------------ | ---------------------------------------------------------------------------- |
-| `ci.yml`           | PRs to main (site/workflow changes) | audit (critical fails), unit tests, format check, build, e2e ×3 devices; pnpm + Chromium cached |
+| `ci.yml`           | PRs to main (site/workflow changes) | audit (high fails), lint, typecheck, unit tests, format check, build, e2e ×3 devices; pnpm + Chromium cached |
 | `deploy.yml`       | push to main, manual           | build → `build` branch via git worktree; rolls back on failure               |
-| `prettier.yml`     | after a successful deploy      | formats `main` and commits `[skip ci]`                                       |
 | `health-check.yml` | after a successful deploy      | curls every page on stephenlyons.dev                                         |
 | `trufflehog.yml`   | after a successful deploy      | secret scan of `main` and `build` history                                    |
 
-Workflow rules: pin third-party actions to a **SHA with a version comment**; set `permissions:` least-privilege;
+Workflow rules: pin third-party actions to a **SHA with a version comment**; set `permissions:` least-privilege
+(`{}` at the top, a job asks for what it needs); `persist-credentials: false` on any checkout that never pushes;
+every job has a `timeout-minutes`; formatting is enforced by CI's `format:check`, never by a bot pushing to `main`;
 **never expand `${{ github.event.* }}` (or any untrusted value) inside `run:`**. Pass it through `env:`.
 
 ## Non-negotiables
@@ -323,7 +365,7 @@ pick silently and don't build both. Art passes are expensive to throw away: show
 viewports) before applying a new look site-wide. If the user is away, do the parts that don't depend on the answer,
 leave the item in Backlog with `needs decision` in its State line, and say so.
 
-**Done means:** `pnpm test`, `pnpm build`, `pnpm e2e` and `pnpm format:check` are green; screenshots or video at
+**Done means:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e` and `pnpm format:check` are green; screenshots or video at
 all three viewports for anything visual; `pnpm audit --audit-level high` reviewed; `README.md`/this file updated
 if a command, convention or page changed; a PR into the epic branch (or `dev`) naming its board id with a report that
 separates **what you verified by running** from **what you inferred**; the board card linked and moved; any

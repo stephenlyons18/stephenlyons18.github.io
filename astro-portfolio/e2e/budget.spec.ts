@@ -26,9 +26,9 @@ test.beforeEach(async ({ context }) => {
 function kindOf(url: string, initiator: string): Kind {
     const path = new URL(url).pathname;
     if (/\.m?js$/.test(path)) return 'js';
-    if (/\.css$/.test(path)) return 'css';
+    if (path.endsWith('.css')) return 'css';
     // Fetched data, e.g. the wall pieces pool (/art/wall-pieces.json, every visit).
-    if (/\.json$/.test(path)) return 'data';
+    if (path.endsWith('.json')) return 'data';
     if (/\.(woff2?|ttf|otf)$/.test(path)) return 'font';
     if (/\.(png|jpe?g|webp|avif|gif|svg)$/.test(path) || initiator === 'img') return 'img';
     if (initiator === 'navigation' || /\.html$|\/$/.test(path)) return 'html';

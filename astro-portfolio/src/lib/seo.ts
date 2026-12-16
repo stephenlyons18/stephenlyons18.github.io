@@ -5,7 +5,7 @@
 import type { Job } from '../data/experience';
 import type { Project } from '../data/projects';
 import type { Skill, SkillCategory } from '../data/skills';
-import { ROUTES, SECURITY, SITE, absUrl, type PageKind } from '../data/site';
+import { BLURBS, ROUTES, SECURITY, SITE, absUrl, type PageKind } from '../data/site';
 
 const PERSON_ID = `${SITE.url}/#person`;
 const SITE_ID = `${SITE.url}/#website`;
@@ -137,7 +137,7 @@ export function llmsTxt(projects: Project[], skills: Skill[], jobs: Job[]): stri
         '',
         '## Pages',
         '',
-        ...ROUTES.map((r) => `- [${r.name}](${absUrl(r.path)}): ${r.blurb}`),
+        ...ROUTES.map((r) => `- [${r.name}](${absUrl(r.path)}): ${BLURBS[r.path]}`),
         '',
         '## Projects',
         '',

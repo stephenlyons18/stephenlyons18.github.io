@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { PAGES } from './pages';
+import { ART_PAGES, PAGES } from './pages';
 
 // Heading style + colours (R30): both styles are in the page; <html data-title-style> and
 // <html data-theme> pick, set by the accessibility menu or the terminal, saved, applied before first paint.
@@ -36,7 +36,7 @@ for (const style of ['bubble', 'wild'] as const)
     }) => {
         if (style === 'wild')
             await page.addInitScript(() => localStorage.setItem('sl-title-style', 'wild'));
-        for (const path of PAGES) {
+        for (const path of ART_PAGES) {
             await page.goto(path);
             expect(await visibleStyles(page), path).toEqual([style]);
             const over = await page.$$eval('.ansi-title svg.ansi-svg', (els) =>
