@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { hash } from '../lib/ansi/grid';
 import { PIECE_CLASSES, pieceChars, pieceToSvg, renderPiece } from '../lib/ansi/piece';
 import { WALL_WORDS, wallPool } from '../lib/ansi/wallPool';
-import { LETTERING } from '../data/lettering';
 
 describe('wall pool (src/lib/ansi/wallPool.ts)', () => {
     const pool = wallPool();
@@ -25,17 +24,24 @@ describe('wall pool (src/lib/ansi/wallPool.ts)', () => {
         }
     });
 
-    test('the wall gets the title lettering (R38, R106): the same look, caps except leet', () => {
-        // R106: the wall follows the site's lettering choice, so pieces match the titles.
-        for (const p of pool) {
-            const look = LETTERING[p.style];
-            if (look === 'classic') expect(p.svg, p.word).not.toContain('data-look');
-            else expect(p.svg, p.word).toContain(`data-look="${look}"`);
-        }
-        // R34: the original bubble pieces carry no dark overlap seams (v2 bubble has an ink line).
-        if (LETTERING.bubble === 'classic')
-            for (const p of pool.filter((x) => x.style === 'bubble'))
-                expect(p.svg, p.word).not.toContain('p-ik');
+    test('the wall gets the title lettering (R38, R106): caps except leet', () => {
+        // The pieces are the titles' renderer with wall options, so they match the titles.
+        for (const p of pool)
+            expect(p.svg, p.word).toBe(
+                pieceToSvg(
+                    renderPiece(p.word, {
+                        style: p.style,
+                        seed: hash(`wall:${p.word}`) % 1000,
+                        overspray: 0,
+                        sparkles: 1,
+                        dripMax: 7,
+                        slashedZero: true,
+                        leet: true,
+                        cloud: 3,
+                    }),
+                    { attrs: { focusable: 'false' } },
+                ),
+            );
         // R36: only the leet word keeps its lowercase r; everything else is drawn in caps.
         for (const w of WALL_WORDS)
             expect(pieceChars(w, true).join(''), w).toBe(w === 'r00t' ? 'r00T' : w.toUpperCase());

@@ -33,8 +33,8 @@ hand-offs. The board and PRs are the coordination layer.
   passed, with no bypass. CI skips PRs that touch neither `astro-portfolio/` nor workflows, so for one of those
   run `gh workflow run ci.yml --ref <head-branch>` to put the check on its head commit.
 - `dev`: integration. Default base for normal work.
-- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **Open now: `epic/canvas`** (R92–R105,
-  canvas mode; R106, title lettering, branches off it). The last one, `epic/audit` (R81–R90), merged into `dev` in #125. While an epic exists, work-item branches are cut from
+- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **None open now.** The last one,
+  `epic/canvas` (R92–R108: canvas mode and the title lettering), merged into `dev` in #129. While an epic exists, work-item branches are cut from
   it and PR into it. When the epic is done, it PRs into `dev` as one grouped PR (that's where the user signs off),
   and the branch is deleted after merge. With no epic open, items branch from and PR into `dev`.
 - Archive and media branches are never merged: `archive/old-html` (the pre-Astro site), `pr-media` (PR screenshots).
@@ -227,9 +227,10 @@ pnpm preview        # serve dist/
 - **Build-time art** lives in `src/lib/` (pure TS, unit-tested). It is rendered by Astro components into
   static, `aria-hidden` art with a real text equivalent, so art costs zero runtime JS. Title pieces
   (`src/lib/ansi/piece.ts`, `bubble.ts`) are inline SVG on a half-block grid, drips and dividers are text
-  cells, and the wall is a baked PNG tile. `renderPiece` draws each style in the look
-  `src/data/lettering.ts` picks (R106): `classic` (the originals, cells locked by tests), `ansi` (the original bubble generator made legible, `bubble.ts` options) or a lettering v2
-  look (`letters.ts` on `font2.ts`). Change looks there, never by editing the classic generators.
+  cells, and the wall is a baked PNG tile. `renderPiece` draws bubble with `bubble.ts` and wildstyle with
+  `wild.ts`, both on `font.ts` (R106; one look per style since R108, and the titles' cells are locked by
+  `pieces.test.ts`, so a visible change fails a test until its lock is updated). The original looks are at the
+  git tag `lettering-original`.
   Wall pieces (R32) are random per visit: drawn at build time
   into a pool (`wallPool.ts` → `/art/wall-pieces.json`), then `src/scripts/wall.ts` picks, colours and
   places them on idle, only in free wall. Never run the renderer in the browser (long tasks on phones).

@@ -1,8 +1,7 @@
 /**
  * A piece's finishing passes, after its letters, 3D and drips: sparkles, the backdrop cloud and
- * overspray. Moved out of piece.ts in R106 so the lettering v2 looks (letters.ts), bubble included,
- * get the same cloud as wildstyle. Each pass draws from `rand` in the same order as before, so the
- * original wildstyle pieces are unchanged (ansi.test.ts locks them).
+ * overspray, shared by both styles (bubble.ts, wild.ts), so they sit on the same cloud. Each pass draws
+ * from `rand`, so a piece is fixed by its text and seed.
  */
 import { C } from './grid';
 

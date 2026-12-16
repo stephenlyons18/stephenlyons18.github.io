@@ -158,9 +158,9 @@
     --ui-2: var(--spray-aqua);
     --ui-3: var(--spray-forest);
     --accent: var(--spray-magenta);
-    /* Title pieces (piece.ts, R25): a five-stop fill borrowed from the reference burners (ice →
-       cyan → royal blue → violet → magenta, no yellow), lime accent cuts, a dark ink line, a white
-       outline and deep indigo 3D. */
+    /* Title pieces (wild.ts): a five-stop fill borrowed from the reference burners (ice → cyan →
+       royal blue → violet → magenta, no yellow), a dark ink line, a white outline and deep indigo
+       3D. --title-cut is the lime accent the paint kit offers. */
     --title-top: #9ff0ff;
     --title-hi: var(--spray-cyan);
     --title-mid: #2f6bff;
@@ -172,7 +172,7 @@
     --title-x1: #7b3fe4;
     --title-x2: #3b2385;
     --title-spray: var(--spray-lavender);
-    /* Bubble pieces (R28, the original title look): a 2-stop fill, top → bottom. */
+    /* Bubble pieces (bubble.ts): a 2-stop fill, top → bottom. */
     --bubble-top: var(--spray-cyan);
     --bubble-bottom: var(--spray-magenta);
 }
@@ -391,9 +391,6 @@ html[data-title-style='wild'] .ansi-title__set[data-set='wild'] {
 .p-sp {
     fill: #fff;
 }
-.p-cu {
-    fill: var(--title-cut);
-}
 .p-os {
     fill: var(--title-spray);
     opacity: 0.6;
@@ -404,9 +401,9 @@ html[data-title-style='wild'] .ansi-title__set[data-set='wild'] {
     fill: color-mix(in oklab, var(--title-hi) 24%, transparent);
 }
 
-/* Bubble pieces (bubble.ts, R28): the original title generator's colours. Eight fill rows from
-   --bubble-top to --bubble-bottom, the bottom row a ▓ shade (p-f8), white outline, a dark seam where a
-   letter runs under the one in front, violet 3D (the far step a ▓ shade), drips fading ▓ ▒ ░. */
+/* Bubble pieces (bubble.ts): eight fill bands from --bubble-top to --bubble-bottom, the bottom row a ▓
+   shade (p-f8), white outline (--bubble-outline where a theme sets one), violet 3D, drips fading
+   ▓ ▒ ░. */
 [data-piece='bubble'] .p-f0 {
     fill: var(--bubble-top);
 }
@@ -448,18 +445,8 @@ html[data-title-style='wild'] .ansi-title__set[data-set='wild'] {
 [data-piece='bubble'] .p-x1 {
     fill: var(--bubble-x1, var(--title-x1));
 }
+/* The far 3D step: opaque, so it reads over the backdrop cloud. */
 [data-piece='bubble'] .p-x2 {
-    fill: color-mix(in oklab, var(--bubble-x2, var(--title-x2)) 75%, transparent);
-}
-[data-piece='bubble'] .p-os {
-    opacity: 0.55;
-}
-/* Lettering v2 bubble (letters.ts, R106): the ramp above, one band down, under a lifted top band
-   (p-f9, which the original never draws), and its 3D opaque over the backdrop cloud. */
-[data-piece='bubble'] .p-f9 {
-    fill: color-mix(in oklab, var(--bubble-top) 80%, #fff);
-}
-[data-piece='bubble'][data-look] .p-x2 {
     fill: color-mix(in oklab, var(--bubble-x2, var(--title-x2)) 85%, var(--title-ink));
 }
 

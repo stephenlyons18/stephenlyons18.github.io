@@ -1,6 +1,6 @@
 /**
  * /og.png — the 1200 × 630 social preview, drawn at build time from the same ANSI art as the site
- * (the default theme's bubble look) and rasterised by sharp. Pure rects, so no font is needed.
+ * (the default theme's bubble lettering) and rasterised by sharp. Pure rects, so no font is needed.
  */
 import type { APIRoute } from 'astro';
 import sharp from 'sharp';
@@ -21,8 +21,9 @@ const mix = (a: string, b: string, t: number) => {
         .join('')}`;
 };
 
-// The default theme's bubble colours (R28: the hero's look), as global.css resolves them (no CSS in
-// sharp): eight rows cyan → magenta, white outline, violet 3D, drips fading out over the wall.
+// The default theme's bubble colours, as global.css resolves them (no CSS in sharp): eight bands
+// cyan → magenta, white outline, violet 3D, drips fading out over the wall, white sparkles and the
+// backdrop cloud.
 const [TOP, BOTTOM, BG] = ['#22c7ff', '#ff3d9a', '#070b12'];
 const COLORS: Partial<Record<PieceClass, string>> = {
     ...Object.fromEntries(
@@ -33,20 +34,10 @@ const COLORS: Partial<Record<PieceClass, string>> = {
     'p-d1': mix(BOTTOM, BG, 0.25),
     'p-d2': mix(BOTTOM, BG, 0.5),
     'p-d3': mix(BOTTOM, BG, 0.75),
-    'p-ik': '#060914',
     'p-ol': '#eef6ff',
     'p-x1': '#7b3fe4',
-    'p-x2': mix('#3b2385', BG, 0.25),
-    'p-sh': '#ffffff',
-    'p-os': mix('#b99cff', BG, 0.45),
-};
-
-// Lettering v2 bubble (R106, global.css): the original's ramp under a lifted top band (p-f9), its
-// 3D opaque, sparkles white and the backdrop cloud.
-const COLORS_V2: Partial<Record<PieceClass, string>> = {
-    ...COLORS,
-    'p-f9': mix(TOP, '#ffffff', 0.2),
     'p-x2': mix('#3b2385', '#060914', 0.15),
+    'p-sh': '#ffffff',
     'p-sp': '#ffffff',
     'p-bg': mix(BG, TOP, 0.24),
 };
@@ -55,7 +46,7 @@ const COLORS_V2: Partial<Record<PieceClass, string>> = {
 const place = (p: Piece, x: number, y: number, width: number) => {
     const h = (width / (p.w * (p.aspect ?? 1))) * p.h;
     const svg = pieceToSvg(p, {
-        colors: p.look ? COLORS_V2 : COLORS,
+        colors: COLORS,
         attrs: { x: String(x), y: String(y), width: String(width), height: h.toFixed(1) },
     });
     return { svg, h };

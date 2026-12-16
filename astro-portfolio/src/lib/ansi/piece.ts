@@ -1,430 +1,60 @@
 /**
- * ANSI graffiti pieces, v2 (R25): pure and deterministic. Wildstyle is drawn here; bubble pieces
- * (R28, the original generator's look) come from bubble.ts through the same renderPiece().
+ * ANSI graffiti pieces: pure and deterministic. One entry point for both heading styles: bubble
+ * (bubble.ts) and wildstyle (wild.ts), both on the font in font.ts (R106; the original looks are
+ * kept at the git tag `lettering-original`).
  *
  * Everything happens on a half-block grid: one unit (u) is one monospace cell wide and half a cell
- * tall (an ANSI ▀/▄ half), so units are square and a font pixel is 2 × 2 u. That resolution is what
- * lets every letter carry a thin, complete outline:
- *
- *   text ─▶ font pixels at 2× ─▶ wildstyle moves (chamfers, lean, blades, an arrow) ─▶ per letter, back to front: fill → 1u dark ink line (counters and slots
- *        go dark, so letters stay readable) → 1u white outline that wraps the letter
- *        ─▶ 3D extrusion behind the whole piece ─▶ thin drips, sparkles, overspray
- *        ─▶ a grid of class ids (pieceToSvg draws it as one path per class)
- *
- * Later letters are painted over earlier ones, so in wildstyle (letters overlapping) each front
- * letter's outline bites into the one behind it: the interlocking look. Colours are classes
- * (`p-f0`…`p-f9` fill bands, `p-ik` ink, `p-ol` outline, …), so CSS theme tokens recolour every
+ * tall (an ANSI ▀/▄ half). A piece is a grid of class ids (`p-f0`…`p-f9` fill bands, `p-ik` ink,
+ * `p-ol` outline, …); pieceToSvg draws it as one path per class, so CSS theme tokens recolour every
  * piece. Rules: docs/ART_DIRECTION.md.
  */
 import { renderBubble } from './bubble';
-import { LETTERING, type Lettering } from '../../data/lettering';
-import { addCloud, addOverspray, addSparkles } from './finish';
-import { GLYPH_HEIGHT, glyphFor, pieceChars } from './font';
-import {
-    BANDS,
-    C,
-    FILL0,
-    PIECE_CLASSES,
-    hash,
-    isFill,
-    rng,
-    trim,
-    type Piece,
-    type PieceClass,
-    type PieceStyle,
-} from './grid';
-import { renderLetters, type LetterOptions } from './letters';
-import { N8, at, cutCorners, holes, mask, ring, set, union, type Mask } from './mask';
+import { C, PIECE_CLASSES, type Piece, type PieceClass, type PieceStyle } from './grid';
+import { renderWild } from './wild';
 
 export { PIECE_CLASSES, type Piece, type PieceClass, type PieceStyle } from './grid';
+export { pieceChars } from './font';
 
 export interface PieceOptions {
     style?: PieceStyle;
     /** Extra seed so two identical words can look different. */
     seed?: number;
-    /** Units between letters' fills. Negative or small values make letters overlap (wildstyle). */
-    gap?: number;
-    /** Italic lean: one unit right per `lean` rows going up (0 = upright). */
-    lean?: number;
-    /** Max vertical stagger per letter, in units. */
-    bounce?: number;
-    /** Probability per letter of a blade (a tapered spike off a top or bottom corner). */
-    blades?: number;
-    /** An arrow flaring off the last letter. */
-    arrow?: boolean;
     /** Drip probability per letter-bottom column (0–1), and max drip length in units. */
     drips?: number;
     dripMax?: number;
     /** 4-point sparkles placed around the piece. */
     sparkles?: number;
-    /** 3D extrusion depth in units (down-right). */
-    depth?: number;
-    /** Overspray density in the halo around the piece (0–1). */
-    overspray?: number;
-    /** Highlight strokes: a bevel shine and "cuts" (diagonal accent stripes). */
-    shine?: boolean;
-    /** Wildstyle v3 (R29): a dark break line across each letter, the fill beyond it running the
-     *  ramp the other way (two-tone splits, as in the reference burners). */
-    splits?: boolean;
-    /** A long tapered swoosh off the first letter's foot, back under the piece. */
-    swoosh?: boolean;
-    /** A backdrop cloud with bubbles behind the piece (units of spread; 0 = none). */
+    /** A backdrop cloud behind the piece (units of spread; 0 = none). */
     cloud?: number;
+    /** Wildstyle only: overspray density in the halo round the piece (0–1), and the arrow off the
+     *  last letter. */
+    overspray?: number;
+    arrow?: boolean;
     /** Leet spelling: keep the lowercase letters the font draws (the r of r00t). Off by default, so
      *  titles are all caps whatever their casing (R36). */
     leet?: boolean;
-    /** Bubble only: slashed zeros (leet wall words) instead of the original's plain 0. */
+    /** Slashed zeros (leet wall words) instead of the plain 0. */
     slashedZero?: boolean;
-    /** The lettering look (R106): `classic` is the original renderer for the style; the others are
-     *  lettering v2 (letters.ts). Defaults to the site's choice in src/data/lettering.ts. */
-    look?: Lettering['bubble'] | Lettering['wild'];
 }
-
-const DEFAULTS: Required<PieceOptions> = {
-    style: 'wild',
-    seed: 0,
-    gap: 0,
-    lean: 6,
-    bounce: 1,
-    blades: 0.35,
-    arrow: true,
-    drips: 0.22,
-    dripMax: 9,
-    sparkles: 3,
-    depth: 5,
-    overspray: 0.06,
-    shine: true,
-    splits: true,
-    swoosh: true,
-    cloud: 5,
-    leet: false,
-    slashedZero: true,
-    look: 'classic',
-};
-
-// ─── Letters ─────────────────────────────────────────────────────────────────
-
-/** Padding around each letter's local grid: room for a blade (≤ 7u), its ink and outline. */
-const PAD = 11;
-const LETTER_H = GLYPH_HEIGHT * 2;
-
-interface Letter {
-    /** Fill mask in local coordinates (PAD around the glyph box). */
-    fill: Mask;
-    /** Local x/y of the glyph box's top-left in the piece. */
-    ox: number;
-    oy: number;
-    /** Glyph width in units (for advancing). */
-    gw: number;
-    ch: string;
-}
-
-function buildLetter(
-    ch: string,
-    o: Required<PieceOptions>,
-    rand: () => number,
-    first: boolean,
-    last: boolean,
-) {
-    const g = glyphFor(ch);
-    const gw = g.w * 2;
-    let m = mask(gw + PAD * 2 + 8, LETTER_H + PAD * 2);
-    for (let y = 0; y < GLYPH_HEIGHT; y++)
-        for (let x = 0; x < g.w; x++)
-            if (g.rows[y]![x])
-                for (const [dx, dy] of [
-                    [0, 0],
-                    [1, 0],
-                    [0, 1],
-                    [1, 1],
-                ] as const)
-                    set(m, PAD + x * 2 + dx, PAD + y * 2 + dy);
-    if (ch === ' ') return { fill: m, gw };
-
-    {
-        // Wildstyle: sharp, angular cuts on the leading corners only (top-left and bottom-right),
-        // which with the lean makes every letter look like it's moving. One pass: a deeper cut turns
-        // P, R and B into A at phone size.
-        m = cutCorners(m, ['tl', 'br']);
-        // Blades: a tapered flare off the top-right (up and out), or off the first letter's
-        // bottom-left (the start flare, down and back): 4u thick where it leaves the letter, 1u at
-        // the tip, so it reads as part of the letter and gets its own ink and outline. Never on the
-        // arrow letter, and never a low blade mid-word (it turns N into M).
-        if (!(last && o.arrow) && rand() < (first ? Math.max(o.blades, 0.6) : o.blades)) {
-            const up = !first || rand() < 0.4;
-            const row = up ? PAD : PAD + LETTER_H - 1;
-            const xs = [...Array(m.w).keys()].filter((x) => at(m, x, row));
-            if (xs.length) {
-                const x0 = up ? Math.max(...xs) : Math.min(...xs);
-                const len = 5 + Math.floor(rand() * 3);
-                const sx = up ? 1 : -1;
-                const sy = up ? -1 : 1;
-                for (let k = 1; k <= len; k++) {
-                    const t = Math.max(1, Math.round(4 * (1 - k / (len + 1))));
-                    for (let j = 0; j < t; j++) set(m, x0 + sx * (k - j), row + sy * k);
-                }
-            }
-        }
-        if (first && o.swoosh) {
-            // The swoosh: off the foot of the first letter, back and out to the left, tapering
-            // from 3u to a 1u point and dipping as it goes (the long extensions of MUSTER/SHAPER).
-            const row = PAD + LETTER_H - 1;
-            const xs = [...Array(m.w).keys()].filter((x) => at(m, x, row));
-            if (xs.length) {
-                const x0 = Math.min(...xs) + 2;
-                const len = 9;
-                for (let k = 0; k <= len; k++) {
-                    const t = Math.max(1, Math.round(3 * (1 - k / (len + 1))));
-                    const dip = Math.floor((k * k) / 40);
-                    for (let j = 0; j < t; j++) set(m, x0 - k, row - j + dip);
-                }
-            }
-        }
-        if (last && o.arrow) {
-            // An arrow off the right side at mid-height: a short shaft, then a head.
-            let right = 0;
-            for (let x = 0; x < m.w; x++)
-                for (let y = PAD; y < PAD + LETTER_H; y++)
-                    if (at(m, x, y)) right = Math.max(right, x);
-            const cy = PAD + Math.floor(LETTER_H / 2) - 1;
-            for (let x = right + 1; x <= right + 3; x++) {
-                set(m, x, cy);
-                set(m, x, cy + 1);
-            }
-            for (let k = 0; k < 5; k++)
-                for (let y = cy - 4 + k; y <= cy + 5 - k; y++) set(m, right + 4 + k, y);
-        }
-    }
-    // Lean: one unit right per `lean` rows going up (applied in the letter, so blades lean too).
-    if (o.lean) {
-        const l = mask(m.w, m.h);
-        for (let y = 0; y < m.h; y++) {
-            const s = Math.floor((m.h - 1 - y) / o.lean) - Math.floor((PAD - 1) / o.lean);
-            for (let x = 0; x < m.w; x++) if (at(m, x, y)) set(l, x + s, y);
-        }
-        m = l;
-    }
-    return { fill: m, gw };
-}
-
-/** The letters a piece draws (font.ts; bubble pieces share it). */
-export { pieceChars };
-
-/** Letters whose legs say which letter they are: a break line would cut them (R37). */
-const LEGS = new Set(['A', 'R', 'K', 'X']);
-
-// ─── The piece ───────────────────────────────────────────────────────────────
 
 export function renderPiece(text: string, opts: PieceOptions = {}): Piece {
-    const style = opts.style ?? 'wild';
-    const look = opts.look ?? LETTERING[style];
-    if (look !== 'classic' && look !== 'ansi') {
-        // Lettering v2: the look sets the letterforms; callers keep their say over the extras.
-        const keys = [
-            'seed',
-            'leet',
-            'slashedZero',
-            'drips',
-            'dripMax',
-            'sparkles',
-            'overspray',
-            'cloud',
-            'blades',
-            'arrow',
-        ] as const;
-        const pass: LetterOptions = {};
-        for (const k of keys) if (opts[k] !== undefined) Object.assign(pass, { [k]: opts[k] });
-        return renderLetters(text, look, pass);
-    }
-    if (style === 'bubble') {
-        // The original generator's options, where given (its drips are counted in cells). The
-        // `ansi` look (R106) is the original with the clear font, sparkles and wildstyle's cloud.
-        const { seed, drips, dripMax, overspray, slashedZero, leet } = opts;
-        const ansi = look === 'ansi';
-        const piece = renderBubble(text, {
-            ...(ansi && {
-                font: 'clear' as const,
-                keepDark: 'hull' as const,
-                cast: 1,
-                gap: 3,
-                overlap: 2,
-                trueBottoms: true,
-                cloud: opts.cloud ?? 5,
-                sparkles: opts.sparkles ?? 2,
-                overspray: 0,
-            }),
-            ...(seed !== undefined && { seed }),
-            ...(drips !== undefined && { drips }),
+    // Options left undefined keep the renderer's defaults.
+    const given = Object.fromEntries(
+        Object.entries(opts).filter(([, v]) => v !== undefined),
+    ) as PieceOptions;
+    const { style = 'wild', dripMax, overspray, arrow, ...rest } = given;
+    if (style === 'bubble')
+        // Bubble counts its drips in text cells (two units each).
+        return renderBubble(text, {
+            ...rest,
             ...(dripMax !== undefined && { dripMax: Math.ceil(dripMax / 2) }),
-            ...(overspray !== undefined && { overspray }),
-            ...(slashedZero !== undefined && { slashedZero }),
-            ...(leet !== undefined && { leet }),
         });
-        return ansi ? { ...piece, look } : piece;
-    }
-    const o: Required<PieceOptions> = { ...DEFAULTS, ...opts, style };
-    const rand = rng(hash(`v2:${style}:${text}`) ^ o.seed);
-    const chars = pieceChars(text, o.leet);
-    const firstIdx = chars.findIndex((c) => c !== ' ');
-    const lastIdx = chars.findLastIndex((c) => c !== ' ');
-
-    // 1. Lay letters out left to right (glyph box + gap), each with its own vertical stagger.
-    const letters: Letter[] = [];
-    let cx = 0;
-    chars.forEach((ch, i) => {
-        const { fill, gw } = buildLetter(ch, o, rand, i === firstIdx, i === lastIdx);
-        const dy = ch === ' ' ? 0 : Math.round(rand() * o.bounce);
-        if (ch !== ' ') letters.push({ fill, ox: cx - PAD, oy: dy - PAD, gw, ch });
-        cx += gw + (ch === ' ' ? 0 : o.gap);
+    return renderWild(text, {
+        ...rest,
+        ...(dripMax !== undefined && { dripMax }),
+        ...(overspray !== undefined && { overspray }),
+        ...(arrow !== undefined && { arrow }),
     });
-
-    // 2. A canvas big enough for every letter's padded grid, the extrusion and the drips.
-    const minX = Math.min(...letters.map((l) => l.ox));
-    const minY = Math.min(...letters.map((l) => l.oy));
-    const maxX = Math.max(...letters.map((l) => l.ox + l.fill.w));
-    const maxY = Math.max(...letters.map((l) => l.oy + l.fill.h));
-    // Margin round the letters for the backdrop cloud and its bubbles.
-    const M = o.cloud ? o.cloud + 3 : 0;
-    const W = maxX - minX + o.depth + 2 + 2 * M;
-    const H = maxY - minY + o.depth + o.dripMax + 2 + 2 * M;
-    const cells = new Uint8Array(W * H);
-    const get = (x: number, y: number) =>
-        x >= 0 && y >= 0 && x < W && y < H ? cells[y * W + x]! : 0;
-    const put = (x: number, y: number, v: number) => {
-        if (x >= 0 && y >= 0 && x < W && y < H) cells[y * W + x] = v;
-    };
-
-    // 3. Letters last → first: outline, ink, fill (+ highlights). Each letter paints over the one after
-    //    it, outline first, so the first letter of a word is in front and every letter's outline cuts
-    //    into the next (R35: the other way round hid the start of each word; wildstyle guides: each
-    //    letter overlaps the next in sequence).
-    [...letters.keys()].reverse().forEach((li) => {
-        const l = letters[li]!;
-        const f = l.fill;
-        const ink = union(ring(f, N8), holes(f));
-        const body = union(f, ink);
-        const ol = ring(body, N8);
-        const ox = l.ox - minX + M;
-        const oy = l.oy - minY + M;
-        // Fill gradient bands by height in the glyph box (blades/arrow take the nearest band).
-        const band = (y: number) =>
-            Math.min(BANDS - 1, Math.max(0, Math.floor(((y - PAD) / LETTER_H) * BANDS)));
-        for (let y = 0; y < f.h; y++)
-            for (let x = 0; x < f.w; x++) {
-                const gx = ox + x;
-                const gy = oy + y;
-                if (at(ol, x, y)) put(gx, gy, C['p-ol']);
-                else if (at(ink, x, y)) put(gx, gy, C['p-ik']);
-                else if (at(f, x, y)) put(gx, gy, FILL0 + band(y));
-            }
-        if (o.splits) {
-            // A break: a 1u dark line across the letter's lower third (below the H, A and E bars), leaning one way or the
-            // other letter by letter; below it the letter is one solid second tone (the ramp's foot),
-            // so it reads as two segments (SENK, TALE, MUSTER). Only where the letter is at least 3u thick
-            // across the line, so thin strokes and blades never break into crumbs.
-            const slope = li % 2 ? 0.34 : -0.34;
-            let sx = 0;
-            let n = 0;
-            for (let y = PAD; y < PAD + LETTER_H; y++)
-                for (let x = 0; x < f.w; x++)
-                    if (at(f, x, y)) {
-                        sx += x;
-                        n++;
-                    }
-            const cxl = sx / Math.max(1, n);
-            const base = PAD + Math.round(LETTER_H * 0.72) + (li % 2);
-            // No dark line through a letter with a counter low down (B, R, A, D, O, Q, 6, 8, 0): it
-            // would cut the bowl, leg or bar that says which letter it is (R37, wildstyle guides).
-            // Those keep the colour split alone.
-            const counters = holes(f);
-            let low = LEGS.has(l.ch);
-            for (let y = base - 3; y < f.h && !low; y++)
-                for (let x = 0; x < f.w && !low; x++) if (at(counters, x, y)) low = true;
-            for (let x = 0; x < f.w; x++) {
-                const yl = base + Math.round((x - cxl) * slope);
-                if (!(at(f, x, yl - 1) && at(f, x, yl) && at(f, x, yl + 1))) continue;
-                put(ox + x, oy + yl, low ? FILL0 + BANDS - 2 : C['p-ik']);
-                for (let y = yl + 1; y < f.h && at(f, x, y); y++)
-                    put(ox + x, oy + y, FILL0 + BANDS - 2);
-            }
-        }
-        if (!o.shine) return;
-        {
-            // Shine: a highlight stroke one unit inside the letter's top edge (a bevel catching the
-            // light), on its left half. Cut: on every other letter, a 2u diagonal accent band
-            // through the lower half, as in a burner's colour splits.
-            for (let x = 0; x < f.w; x++) {
-                if (!(at(f, x, PAD + 1) && at(f, x, PAD) && at(f, x, PAD + 2))) continue;
-                if (x - PAD > l.gw / 2 + 2) break;
-                put(ox + x, oy + PAD + 1, C['p-sh']);
-            }
-            // A highlight dot under the bevel, near the letter's top-left (spray shine).
-            for (let x = 0; x < f.w; x++)
-                if (at(f, x, PAD + 3) && at(f, x + 1, PAD + 3) && at(f, x, PAD + 4)) {
-                    put(ox + x + 1, oy + PAD + 3, C['p-sh']);
-                    break;
-                }
-            if (!o.splits && li % 2 === 0) {
-                // The band runs up-right (x + y constant) through the letter's lower middle.
-                let sx = 0;
-                let n = 0;
-                for (let y = PAD; y < PAD + LETTER_H; y++)
-                    for (let x = 0; x < f.w; x++)
-                        if (at(f, x, y)) {
-                            sx += x;
-                            n++;
-                        }
-                const s0 = Math.round(sx / Math.max(1, n) + PAD + LETTER_H * 0.7) + (li % 4) - 1;
-                for (let y = PAD + LETTER_H / 2; y < PAD + LETTER_H - 1; y++)
-                    for (let x = 0; x < f.w; x++) {
-                        const inside = at(f, x - 1, y) && at(f, x + 1, y) && at(f, x, y + 1);
-                        if (inside && (x + y === s0 || x + y === s0 + 1))
-                            put(ox + x, oy + y, C['p-cu']);
-                    }
-            }
-        }
-    });
-
-    // 4. 3D extrusion behind the whole piece: its silhouette pushed down-right, near half lighter.
-    const solid = (x: number, y: number) => {
-        const v = get(x, y);
-        return v !== 0 && v !== C['p-x1'] && v !== C['p-x2'];
-    };
-    const ext: [number, number, number][] = [];
-    for (let k = 1; k <= o.depth; k++)
-        for (let y = 0; y < H; y++)
-            for (let x = 0; x < W; x++)
-                if (!get(x, y) && solid(x - k, y - k))
-                    // Striped, two units per band, as in a stepped block 3D (SHAPER).
-                    ext.push([x, y, Math.floor((k - 1) / 2) % 2 ? C['p-x2'] : C['p-x1']]);
-    for (const [x, y, v] of ext) if (!get(x, y)) put(x, y, v);
-
-    // 5. Drips: thin (1u) runs from letter bottoms, down through ink, outline and 3D, fading at the
-    //    tip. Never two side by side, and they stop at another letter's fill.
-    let lastDrip = -4;
-    for (let x = 0; x < W; x++) {
-        for (let y = 0; y < H - 1; y++) {
-            const v = get(x, y);
-            if (!isFill(v) || isFill(get(x, y + 1)) || v < FILL0 + BANDS / 2) continue;
-            if (x - lastDrip < 4 || rand() >= o.drips) continue;
-            lastDrip = x;
-            const len = 3 + Math.floor(rand() * (o.dripMax - 2));
-            for (let i = 1; i <= len; i++) {
-                if (isFill(get(x, y + i)) || y + i >= H) break;
-                const left = len - i;
-                put(x, y + i, left >= 2 ? C['p-dr'] : left === 1 ? C['p-d1'] : C['p-d2']);
-            }
-        }
-    }
-
-    // 6. Sparkles, 6b. the backdrop cloud, 7. overspray (finish.ts, shared with letters.ts).
-    const cv = { cells, W, H };
-    addSparkles(cv, o.sparkles, rand);
-    if (o.cloud > 0) addCloud(cv, o.cloud, rand);
-    if (o.overspray > 0) addOverspray(cv, o.overspray, rand);
-
-    // 8. Trim to the painted box.
-    return trim({ w: W, h: H, cells, style: 'wild' });
 }
 
 // ─── Output ──────────────────────────────────────────────────────────────────
@@ -464,7 +94,6 @@ const ORDER: PieceClass[] = [
     'p-f7',
     'p-f8',
     'p-f9',
-    'p-cu',
     'p-sh',
     'p-dr',
     'p-sp',
@@ -538,7 +167,6 @@ export function pieceToSvg(p: Piece, opts: PieceSvgOptions = {}): string {
         viewBox: `0 0 ${p.w} ${p.h}`,
         'shape-rendering': 'crispEdges',
         ...(p.style && { 'data-piece': p.style }),
-        ...(p.look && { 'data-look': p.look }),
         ...(ratio && { preserveAspectRatio: 'none' }),
         ...opts.attrs,
         ...(style && { style }),
