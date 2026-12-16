@@ -18,7 +18,7 @@
  * the front letter's outline over the next and its 3D cast onto it, outlines on open sides ('hull'),
  * and wildstyle's cloud and sparkles round the outside only.
  */
-import { addCloud, addSparkles } from './finish';
+import { addCloud, addSparkles, keepOutside, outsideOf } from './finish';
 import { GLYPH_HEIGHT, LIVE_GLYPHS, glyphFor, pieceChars } from './font';
 import { GLYPH2_HEIGHT, glyph2For } from './font2';
 import { C, hash, rng, trim, type Piece, type PieceClass } from './grid';
@@ -55,6 +55,9 @@ export interface BubbleOptions {
     cast?: number;
     /** Pixels between letters before the overlap (the original's 1). */
     gap?: number;
+    /** Drips only off a letter's bottom row (with the lean, a bar's underside can sit just outside its
+     *  glyph box and drip into a C's mouth). */
+    trueBottoms?: boolean;
 }
 
 const DEFAULTS: Required<BubbleOptions> = {
@@ -72,12 +75,19 @@ const DEFAULTS: Required<BubbleOptions> = {
     sparkles: 0,
     cast: 0,
     gap: 1,
+    trueBottoms: false,
 };
-/** The `ansi` look's own letterforms where font2's don't survive the original's lean and outline:
- *  an open 4 (font2's closed one fills in at the lean, and 404 read as A0A). */
-const ANSI_GLYPHS: Record<string, { w: number; rows: boolean[][] }> = Object.fromEntries(
+/** The `ansi` look's own letterforms where font2's don't survive the original's lean and outline
+ *  (user review 2026-12-15): an open 4 (the closed one filled in, and 404 read as A0A); an E and F
+ *  whose middle bar stops short (a near-full one read as B); a G with a longer spur; and an N whose
+ *  diagonal runs corner to corner (the lean stood font2's short one upright, and it read as H). */
+export const ANSI_GLYPHS: Record<string, { w: number; rows: boolean[][] }> = Object.fromEntries(
     Object.entries({
         '4': `##...## ##...## ##...## ##...## ##...## ####### ####### .....## .....## .....##`,
+        E: `####### ####### ##..... ##..... #####.. #####.. ##..... ##..... ####### #######`,
+        F: `####### ####### ##..... ##..... #####.. #####.. ##..... ##..... ##..... ##.....`,
+        G: `.###### ####### ##..... ##..... ##.#### ##.#### ##...## ##...## ####### .######`,
+        N: `###...## ####..## ####..## ##.##.## ##.##.## ##..#### ##..#### ##...### ##...### ##....##`,
     }).map(([ch, s]) => {
         const rows = s.split(' ').map((r) => [...r].map((c) => c === '#'));
         return [ch, { w: rows[0]!.length, rows }];
@@ -242,15 +252,33 @@ export function renderBubble(text: string, opts: BubbleOptions = {}): Piece {
         for (let y = 0; y < CH; y++)
             for (let x = 0; x < CW; x++)
                 if (!solid(x, y) && !inDark[y]![x] && solid(x - 2 * k, y - k)) ext[y]![x] = k;
-    // 4a. The 3D a front letter casts onto the letters behind it (R106 `ansi`): the overlap reads as
-    //     depth, and the two letters never melt into one white mass.
+    // 4a. The 3D a front letter casts onto the letter behind it (R106 `ansi`), on that letter's
+    //     outline: where the silhouette pushed down-right lands, and all of it on the side facing it. So the overlap reads as
+    //     depth, and a front letter's open side (an E's notches, a C's mouth) faces shade, not a white
+    //     edge that closes it.
     const castOn: [number, number, number][] = [];
+    const reach = 6; // cells: the side facing the letter in front, across the gap
     for (let k = o.cast; k >= 1; k--)
         for (let y = 0; y < CH; y++)
             for (let x = 0; x < CW; x++) {
-                const me = ownerAt(x, y);
+                // Onto its outline only: the letter behind keeps all its fill, so it looks the same
+                // wherever it sits in the word.
+                const me = at(olOf, x, y);
                 const them = ownerAt(x - 2 * k, y - k);
                 if (me && them && them < me) castOn.push([x, y, k]);
+            }
+    if (o.cast > 0)
+        for (let y = 0; y < CH; y++)
+            for (let x = 0; x < CW; x++) {
+                const me = olOf[y]![x]!;
+                if (me < 2 || at(fillOf, x - 1, y) === me || at(fillOf, x - 2, y) === me) continue;
+                // A left-side outline cell: the letter lies to its right on this row.
+                if (at(fillOf, x + 1, y) !== me && at(fillOf, x + 2, y) !== me) continue;
+                for (let d = 1; d <= reach; d++)
+                    if (at(own[me - 2]!.box, x - d, y)) {
+                        castOn.push([x, y, 1]);
+                        break;
+                    }
             }
 
     // 5. Cells.
@@ -296,6 +324,7 @@ export function renderBubble(text: string, opts: BubbleOptions = {}): Piece {
                 const col = p * 2 + half;
                 if (!isFillCell(col, y) || isFillCell(col, y + 1) || at(inBox, col, y + 1))
                     continue;
+                if (o.trueBottoms && rowOf[y]![col] !== GH - 1) continue;
                 if (col - lastDrip < 3 || rand() >= o.drips) continue;
                 lastDrip = col;
                 const len = 1 + Math.floor(rand() * o.dripMax);
@@ -410,27 +439,14 @@ export function renderBubble(text: string, opts: BubbleOptions = {}): Piece {
             big.set(units.subarray(y * W, (y + 1) * W), (y + MY) * W2 + MX);
         const cv = { cells: big, W: W2, H: H2 };
         // Wall reached from the border is outside; a letter's dark cells never are.
-        const outside = new Uint8Array(W2 * H2);
-        const stack: number[] = [];
-        for (let x = 0; x < W2; x++) stack.push(x, (H2 - 1) * W2 + x);
-        for (let y = 0; y < H2; y++) stack.push(y * W2, y * W2 + W2 - 1);
-        while (stack.length) {
-            const i = stack.pop()!;
-            if (outside[i] || big[i]) continue;
-            outside[i] = 1;
-            const x = i % W2;
-            if (x > 0) stack.push(i - 1);
-            if (x < W2 - 1) stack.push(i + 1);
-            if (i >= W2) stack.push(i - W2);
-            if (i < (H2 - 1) * W2) stack.push(i + W2);
-        }
-        addSparkles(cv, o.sparkles, rand);
-        if (o.cloud > 0) addCloud(cv, o.cloud, rand);
+        const outside = outsideOf(cv);
         for (let y = 0; y < CH; y++)
             for (let x = 0; x < W; x++)
                 if (inDark[y]![x])
                     for (const h of [0, 1]) outside[(2 * y + h + MY) * W2 + x + MX] = 0;
-        for (let i = 0; i < big.length; i++) if (!outside[i] && big[i] === C['p-bg']) big[i] = 0;
+        addSparkles(cv, o.sparkles, rand);
+        if (o.cloud > 0) addCloud(cv, o.cloud, rand);
+        keepOutside(cv, outside);
         return trim({ w: W2, h: H2, cells: big, style: 'bubble', aspect: 1.2 });
     }
 

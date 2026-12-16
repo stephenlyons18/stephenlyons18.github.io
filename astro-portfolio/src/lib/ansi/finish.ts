@@ -144,6 +144,34 @@ export function addCloud(cv: Canvas, spread: number, rand: () => number) {
 }
 
 /** Overspray: single-unit mist 2–3u out from the piece, never touching it. */
+/**
+ * The units a backdrop cloud may cover (R106): bare wall reached from the canvas border, going round
+ * the piece. What the piece encloses (counters, a pocket shut in between two letters) is not, so with
+ * `keepOutside` every letter of every style sits on the same shade: cloud round the word, dark inside.
+ */
+export function outsideOf({ cells, W, H }: Canvas): Uint8Array {
+    const outside = new Uint8Array(W * H);
+    const stack: number[] = [];
+    for (let x = 0; x < W; x++) stack.push(x, (H - 1) * W + x);
+    for (let y = 0; y < H; y++) stack.push(y * W, y * W + W - 1);
+    while (stack.length) {
+        const i = stack.pop()!;
+        if (outside[i] || (cells[i] && cells[i] !== C['p-sp'])) continue;
+        outside[i] = 1;
+        const x = i % W;
+        if (x > 0) stack.push(i - 1);
+        if (x < W - 1) stack.push(i + 1);
+        if (i >= W) stack.push(i - W);
+        if (i < (H - 1) * W) stack.push(i + W);
+    }
+    return outside;
+}
+
+/** Takes the cloud back off every unit `outside` doesn't mark (see outsideOf). */
+export function keepOutside({ cells }: Canvas, outside: Uint8Array): void {
+    for (let i = 0; i < cells.length; i++) if (!outside[i] && cells[i] === C['p-bg']) cells[i] = 0;
+}
+
 export function addOverspray(cv: Canvas, density: number, rand: () => number) {
     const { W, H } = cv;
     const { get, put } = getter(cv);

@@ -147,16 +147,35 @@ avatar stays bubble.
       bigger pixel blocks", "a more legible version of the original in the same style", and the shading
       behind the letters the same for every letter). It is the original generator (`bubble.ts`), not
       `letters.ts`: its 2-cell pixel blocks, notched corners, lean, bounce, white outline and drips, with no
-      ink line. What changed: the `font2.ts` letters (plus an open 4, so 404 never reads as A0A); 2 pixels
-      between letters, with the front letter's outline lying over the next one's and its 3D cast 1 pixel
-      onto it (the overlap reads as depth, and neighbours never melt into one white mass); outlines on
-      every letter's open sides (`keepDark: 'hull'`), so no letter has a dark box the others lack; and
-      wildstyle's cloud and sparkles **round the outside of the word only**. One rule for the shading:
-      outside the letters is cloud, inside a letter (counters, a C's mouth, an E's notches) is bare dark
-      wall, as the original's counters were. Letting the cloud into the counters was tried: the white
-      outline and the pastel fill lost their contrast and the words stopped reading. A 10-row font with
-      the original's 1-pixel spacing was also tried and was illegible (outlines closed the C into an O).
-      Cost against the epic: the home page +29 KB raw (+6 KB gzipped), the wall pool +19 KB (+4 KB).
+      ink line. What changed:
+      - **Letters:** the `font2.ts` letters, with the look's own E and F (a short middle bar; a near-full one
+        read as B), G (a longer spur), N (its diagonal runs corner to corner; the lean stood font2's short
+        one upright and it read as H) and an open 4 (404 read as A0A). User review 2026-12-16.
+      - **Spacing and overlap:** 3 pixels between letters less 1 tucked under (`gap: 3, overlap: 2`).
+        The front letter casts its 3D onto the next one's **outline only**: the purple step where its
+        silhouette lands, and all of the next letter's outline on the side facing it. So the overlap
+        reads as depth, a front letter's open side (an E's notches, a C's mouth, the I's waist) faces
+        shade instead of a white edge that closes it, and every letter keeps all its fill wherever it
+        sits (the second C of CONTACT looked thinner than the first when the cast ate its stem).
+      - **Drips** only off a letter's bottom row (`trueBottoms`): with the lean, a bar's underside could
+        sit just outside its glyph box and drip into a C's mouth.
+      - **Shading, one rule:** outlines on every letter's open sides (`keepDark: 'hull'`), so no letter
+        has a dark box the others lack; wildstyle's cloud and sparkles **round the outside of the word
+        only**; inside a letter (counters, a C's mouth, an E's notches) and any pocket shut in between
+        letters is bare dark wall, as the original's counters were. The wildstyle looks keep the same
+        rule (user, 2026-12-16): their cloud no longer fills pockets between letters
+        (`finish.ts` `outsideOf` / `keepOutside`).
+      - **Themes** (verified in all five, 2026-12-16): bubble may set `--bubble-outline`, `--bubble-x1`
+        and `--bubble-x2`, falling back to the shared title tokens. DEFCON uses a deeper blue ramp under
+        a near-white outline (the steel outline melted into the pale fill), Phosphor the phosphor green
+        under a white outline (its pale top band merged with the outline), and Sunset a plum 3D (the
+        orange 3D matched the middle of its ramp). Wildstyle and Mint are unchanged.
+      - **Tried and dropped:** the cloud in the counters (the white outline and the pastel fill lost
+        their contrast and the words stopped reading); 1 pixel between letters (outlines closed the C into
+        an O); rounding every outer corner (the B read as 8); the original 8-row font with the new
+        spacing (less clear than 10 rows).
+      - **Cost** against the epic: the home page +31 KB raw (+7 KB gzipped), the wall pool +19 KB (+4 KB),
+        the CSS +0.5 KB (the three bubble tokens and their rules).
     - **Wildstyle `clean` / `burner`:** chamfered corners, lean 1 per 6, a 1-unit white ring per letter, 5-unit
       striped 3D, a swoosh off the first letter and an arrow off the last. `clean` splits letters by tone
       only; `burner` adds the dark break lines (same R37 rules) and blades, which grow only off a stem's top

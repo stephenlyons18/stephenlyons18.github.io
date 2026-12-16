@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { LETTERING } from '../data/lettering';
 import { GLYPHS2, GLYPH2_HEIGHT, glyph2For } from '../lib/ansi/font2';
-import { renderBubble } from '../lib/ansi/bubble';
+import { ANSI_GLYPHS, renderBubble } from '../lib/ansi/bubble';
 import { LOOKS, renderLetters, type LookName } from '../lib/ansi/letters';
 import { holes, mask, set } from '../lib/ansi/mask';
 import { PIECE_CLASSES, pieceToSvg, renderPiece, type Piece } from '../lib/ansi/piece';
@@ -370,5 +370,65 @@ describe('the ansi bubble look (bubble.ts, R106)', () => {
         expect(pieceToSvg(renderPiece('404', { style: 'bubble', look: 'classic' }))).not.toContain(
             'data-look',
         );
+    });
+
+    test('drips fall only off a letter’s bottom row, never off a bar into a mouth', () => {
+        const o = {
+            font: 'clear',
+            keepDark: 'hull',
+            cast: 1,
+            gap: 3,
+            overlap: 2,
+            trueBottoms: true,
+            overspray: 0,
+        } as const;
+        const isDrip = (c: string) => /^p-d[r123]$/.test(c);
+        for (const t of ['Contact', 'Projects', 'Security', 'Engineer']) {
+            const dry = renderBubble(t, { ...o, drips: 0 });
+            const wet = renderBubble(t, { ...o, drips: 1 });
+            expect(wet.w).toBe(dry.w);
+            // The drips can make the piece taller: rows past the dry one's bottom are bare wall.
+            const was = (x: number, y: number) => (y < dry.h ? dry.cells[y * dry.w + x]! : 0);
+            const changed = (x: number, y: number) => wet.cells[y * wet.w + x] !== was(x, y);
+            let n = 0;
+            for (let y = 0; y < wet.h; y++)
+                for (let x = 0; x < wet.w; x++) {
+                    if (!changed(x, y)) continue;
+                    // The first painted unit above a drip is the bottom band (p-f7, or p-f8 below it).
+                    let yy = y - 1;
+                    while (yy >= 0 && (isDrip(cls(wet, x, yy)) || changed(x, yy))) yy--;
+                    expect(['p-f7', 'p-f8'], `${t} drip @${x},${y}`).toContain(cls(wet, x, yy));
+                    n++;
+                }
+            expect(n, `${t} has drips`).toBeGreaterThan(0);
+        }
+    });
+
+    test('its own letterforms: E and F with a short middle bar, an N corner to corner, an open 4', () => {
+        for (const ch of ['E', 'F']) {
+            const g = ANSI_GLYPHS[ch]!;
+            const width = (r: boolean[]) => r.filter(Boolean).length;
+            expect(width(g.rows[4]!), ch).toBeLessThanOrEqual(g.w - 2);
+            expect(width(g.rows[0]!), ch).toBe(g.w);
+        }
+        const n = ANSI_GLYPHS['N']!;
+        expect(n.rows[0]![2], 'the diagonal leaves the left stem at the top').toBe(true);
+        expect(n.rows[0]![n.w - 3], 'top right stays open').toBe(false);
+        expect(n.rows[n.w - 1 > 9 ? 9 : 8]![n.w - 3], 'the diagonal meets the right stem low').toBe(
+            true,
+        );
+        expect(n.rows[9]![2], 'bottom left stays open').toBe(false);
+        expect(ANSI_GLYPHS['4']!.rows[0]![3], 'the 4 is open at the top').toBe(false);
+    });
+
+    test('a letter keeps all its fill wherever it sits: the one in front never covers it', () => {
+        // The second C of CONTACT must look like the first (user review 2026-12-16).
+        const o = { drips: 0, sparkles: 0, cloud: 0, overspray: 0 };
+        const fill = (t: string) => {
+            const p = ansi(t, o);
+            return [...p.cells].filter((v) => isFill(PIECE_CLASSES[v] ?? '')).length;
+        };
+        for (const word of ['CONTACT', 'PROJECTS', 'SECURITY', 'ENGINEER', 'LYONS'])
+            expect(fill(word), word).toBe([...word].reduce((n, ch) => n + fill(ch), 0));
     });
 });

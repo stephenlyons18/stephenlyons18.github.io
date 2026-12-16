@@ -14,7 +14,7 @@
  * outline; an overlap never hides more than one unit of the letter behind, so its stems stay at
  * least 3 units thick; decoration (blades, splits, drips) never crosses a bowl, leg or bar.
  */
-import { addCloud, addOverspray, addSparkles } from './finish';
+import { addCloud, addOverspray, addSparkles, keepOutside, outsideOf } from './finish';
 import { pieceChars } from './font';
 import { GLYPH2_HEIGHT, glyph2For } from './font2';
 import { BANDS, C, FILL0, hash, isFill, rng, trim, type Piece, type PieceStyle } from './grid';
@@ -542,10 +542,14 @@ export function renderLetters(text: string, name: LookName, opts: LetterOptions 
             }
         }
 
-    // 8. Sparkles, the backdrop cloud and mist (finish.ts, as wildstyle's).
+    // 8. Sparkles, the backdrop cloud and mist (finish.ts, as wildstyle's). The cloud goes round the
+    //    outside of the word only, as the ansi bubble's does: a pocket shut in between two letters
+    //    stays dark like the counters (user review 2026-12-16: one shading rule in both styles).
     const cv = { cells, W, H };
+    const outside = outsideOf(cv);
     addSparkles(cv, o.sparkles, rand);
     if (o.cloud > 0) addCloud(cv, o.cloud, rand);
+    keepOutside(cv, outside);
     if (o.overspray > 0) addOverspray(cv, o.overspray, rand);
 
     // 9. Bubble reuses the original's ramp classes (p-f0 top … p-f7 bottom, global.css), one band
