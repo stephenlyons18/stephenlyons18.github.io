@@ -218,7 +218,7 @@ const LEGS = new Set(['A', 'R', 'K', 'X']);
 export function renderPiece(text: string, opts: PieceOptions = {}): Piece {
     const style = opts.style ?? 'wild';
     const look = opts.look ?? LETTERING[style];
-    if (look !== 'classic') {
+    if (look !== 'classic' && look !== 'ansi') {
         // Lettering v2: the look sets the letterforms; callers keep their say over the extras.
         const keys = [
             'seed',
@@ -237,9 +237,21 @@ export function renderPiece(text: string, opts: PieceOptions = {}): Piece {
         return renderLetters(text, look, pass);
     }
     if (style === 'bubble') {
-        // The original generator's options, where given (its drips are counted in cells).
+        // The original generator's options, where given (its drips are counted in cells). The
+        // `ansi` look (R106) is the original with the clear font, sparkles and wildstyle's cloud.
         const { seed, drips, dripMax, overspray, slashedZero, leet } = opts;
-        return renderBubble(text, {
+        const ansi = look === 'ansi';
+        const piece = renderBubble(text, {
+            ...(ansi && {
+                font: 'clear' as const,
+                keepDark: 'hull' as const,
+                cast: 1,
+                gap: 2,
+                overlap: 2,
+                cloud: opts.cloud ?? 5,
+                sparkles: opts.sparkles ?? 2,
+                overspray: 0,
+            }),
             ...(seed !== undefined && { seed }),
             ...(drips !== undefined && { drips }),
             ...(dripMax !== undefined && { dripMax: Math.ceil(dripMax / 2) }),
@@ -247,6 +259,7 @@ export function renderPiece(text: string, opts: PieceOptions = {}): Piece {
             ...(slashedZero !== undefined && { slashedZero }),
             ...(leet !== undefined && { leet }),
         });
+        return ansi ? { ...piece, look } : piece;
     }
     const o: Required<PieceOptions> = { ...DEFAULTS, ...opts, style };
     const rand = rng(hash(`v2:${style}:${text}`) ^ o.seed);

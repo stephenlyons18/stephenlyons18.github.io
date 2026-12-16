@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { LETTERING } from '../data/lettering';
 import { GLYPHS2, GLYPH2_HEIGHT, glyph2For } from '../lib/ansi/font2';
+import { renderBubble } from '../lib/ansi/bubble';
 import { LOOKS, renderLetters, type LookName } from '../lib/ansi/letters';
 import { holes, mask, set } from '../lib/ansi/mask';
 import { PIECE_CLASSES, pieceToSvg, renderPiece, type Piece } from '../lib/ansi/piece';
@@ -115,7 +116,8 @@ describe('lettering v2 looks (letters.ts)', () => {
             const svg = pieceToSvg(renderPiece('Stephen Lyons', { style }));
             if (look === 'classic') expect(svg).not.toContain('data-look');
             else {
-                expect(LOOKS[look].style).toBe(style);
+                // `ansi` is the original bubble generator's own look (bubble.ts), not a letters.ts preset.
+                if (look !== 'ansi') expect(LOOKS[look].style).toBe(style);
                 expect(svg).toContain(`data-piece="${style}" data-look="${look}"`);
             }
         }
@@ -288,5 +290,85 @@ describe('lettering v2 looks (letters.ts)', () => {
             expect(p.aspect ?? 1).toBe(1);
             expect(pieceToSvg(p)).toContain(`data-look="${name}"`);
         }
+    });
+});
+
+describe('the ansi bubble look (bubble.ts, R106)', () => {
+    const ansi = (t: string, o = {}) => renderPiece(t, { style: 'bubble', look: 'ansi', ...o });
+    const empty = (c: string) => c === '' || c === 'p-bg';
+    /** Wall the cloud can lie on: bare, cloud, or a sparkle (which sits on the cloud). */
+    const open = (c: string) => empty(c) || c === 'p-sp';
+
+    test('the cloud only goes round the outside: no counter is ever cloud', () => {
+        for (const t of TITLES) {
+            const p = ansi(t);
+            expect(count(p, 'p-bg'), `${t} has a cloud`).toBeGreaterThan(0);
+            // Flood the wall and cloud from the border: every cloud unit must be reached.
+            const out = new Uint8Array(p.w * p.h);
+            const stack: number[] = [];
+            for (let x = 0; x < p.w; x++) stack.push(x, (p.h - 1) * p.w + x);
+            for (let y = 0; y < p.h; y++) stack.push(y * p.w, y * p.w + p.w - 1);
+            while (stack.length) {
+                const i = stack.pop()!;
+                const x = i % p.w;
+                if (out[i] || !open(cls(p, x, (i - x) / p.w))) continue;
+                out[i] = 1;
+                if (x > 0) stack.push(i - 1);
+                if (x < p.w - 1) stack.push(i + 1);
+                if (i >= p.w) stack.push(i - p.w);
+                if (i < (p.h - 1) * p.w) stack.push(i + p.w);
+            }
+            for (let i = 0; i < p.w * p.h; i++)
+                if (PIECE_CLASSES[p.cells[i]!] === 'p-bg')
+                    expect(out[i], `${t} cloud @${i % p.w},${Math.floor(i / p.w)}`).toBe(1);
+        }
+    });
+
+    test('a mouth between strokes stays dark like a counter, even with the next letter tucked in', () => {
+        // The C's mouth is open to the right, into the O: no outline and no cloud may close it.
+        const p = ansi('CO', { drips: 0, sparkles: 0 });
+        let top = p.h;
+        let bottom = 0;
+        let left = p.w;
+        for (let y = 0; y < p.h; y++)
+            for (let x = 0; x < p.w; x++)
+                if (isFill(cls(p, x, y))) {
+                    top = Math.min(top, y);
+                    bottom = Math.max(bottom, y);
+                    left = Math.min(left, x);
+                }
+        const y = Math.round((top + bottom) / 2);
+        let x = left;
+        while (cls(p, x, y) !== '') x++; // through the C's stem
+        const mouth = x;
+        while (cls(p, x, y) === '') x++;
+        expect(x - mouth, 'the mouth is open dark wall').toBeGreaterThanOrEqual(6);
+    });
+
+    test('each letter lies over the next and casts its 3D onto it', () => {
+        const bare = { drips: 0, sparkles: 0, cloud: 0, overspray: 0, font: 'clear' as const };
+        const shade = (p: Piece) => {
+            let n = 0;
+            for (let y = 0; y < p.h; y++)
+                for (let x = 1; x < p.w - 1; x++)
+                    if (
+                        cls(p, x, y) === 'p-x1' &&
+                        !empty(cls(p, x - 1, y)) &&
+                        !empty(cls(p, x + 1, y))
+                    )
+                        n++;
+            return n;
+        };
+        const flat = renderBubble('HH', { ...bare, cast: 0, gap: 2, overlap: 2 });
+        const cast = renderBubble('HH', { ...bare, cast: 1, gap: 2, overlap: 2 });
+        expect(shade(cast)).toBeGreaterThan(shade(flat));
+    });
+
+    test('deterministic, and the originals are untouched (ansi.test.ts locks their cells)', () => {
+        for (const t of TITLES) expect(ansi(t)).toEqual(ansi(t));
+        expect(pieceToSvg(ansi('404'))).toContain('data-look="ansi"');
+        expect(pieceToSvg(renderPiece('404', { style: 'bubble', look: 'classic' }))).not.toContain(
+            'data-look',
+        );
     });
 });

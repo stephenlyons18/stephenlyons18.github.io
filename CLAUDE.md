@@ -228,7 +228,7 @@ pnpm preview        # serve dist/
   static, `aria-hidden` art with a real text equivalent, so art costs zero runtime JS. Title pieces
   (`src/lib/ansi/piece.ts`, `bubble.ts`) are inline SVG on a half-block grid, drips and dividers are text
   cells, and the wall is a baked PNG tile. `renderPiece` draws each style in the look
-  `src/data/lettering.ts` picks (R106): `classic` (the originals, cells locked by tests) or a lettering v2
+  `src/data/lettering.ts` picks (R106): `classic` (the originals, cells locked by tests), `ansi` (the original bubble generator made legible, `bubble.ts` options) or a lettering v2
   look (`letters.ts` on `font2.ts`). Change looks there, never by editing the classic generators.
   Wall pieces (R32) are random per visit: drawn at build time
   into a pool (`wallPool.ts` → `/art/wall-pieces.json`), then `src/scripts/wall.ts` picks, colours and

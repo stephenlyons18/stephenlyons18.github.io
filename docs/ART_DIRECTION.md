@@ -143,6 +143,20 @@ avatar stays bubble.
       inside a 2-unit white outline, 4-unit violet 3D kept out of the glyph boxes too, a glint per letter,
       and the original's `--bubble-top` → `--bubble-bottom` ramp under a lifted top band. `round` cuts every corner twice and softens
       the inside ones. A cast shadow from one letter onto the next was tried and dropped: it read as dirt.
+    - **Bubble `ansi` (the site's pick; user review 2026-12-15:** "more ANSI styled like the original with
+      bigger pixel blocks", "a more legible version of the original in the same style", and the shading
+      behind the letters the same for every letter). It is the original generator (`bubble.ts`), not
+      `letters.ts`: its 2-cell pixel blocks, notched corners, lean, bounce, white outline and drips, with no
+      ink line. What changed: the `font2.ts` letters (plus an open 4, so 404 never reads as A0A); 2 pixels
+      between letters, with the front letter's outline lying over the next one's and its 3D cast 1 pixel
+      onto it (the overlap reads as depth, and neighbours never melt into one white mass); outlines on
+      every letter's open sides (`keepDark: 'hull'`), so no letter has a dark box the others lack; and
+      wildstyle's cloud and sparkles **round the outside of the word only**. One rule for the shading:
+      outside the letters is cloud, inside a letter (counters, a C's mouth, an E's notches) is bare dark
+      wall, as the original's counters were. Letting the cloud into the counters was tried: the white
+      outline and the pastel fill lost their contrast and the words stopped reading. A 10-row font with
+      the original's 1-pixel spacing was also tried and was illegible (outlines closed the C into an O).
+      Cost against the epic: the home page +29 KB raw (+6 KB gzipped), the wall pool +19 KB (+4 KB).
     - **Wildstyle `clean` / `burner`:** chamfered corners, lean 1 per 6, a 1-unit white ring per letter, 5-unit
       striped 3D, a swoosh off the first letter and an arrow off the last. `clean` splits letters by tone
       only; `burner` adds the dark break lines (same R37 rules) and blades, which grow only off a stem's top
