@@ -11,6 +11,7 @@ Top skills: TypeScript, Python, Git, CrowdStrike, HTML, React.js, Linux/UNIX, Sp
 - [About](https://stephenlyons.dev/about/): Background, work history, education and an interactive skill graph
 - [Projects](https://stephenlyons.dev/projects/): Security, hardware and full-stack projects with write-ups and photos
 - [Contact](https://stephenlyons.dev/contact/): How to get in touch
+- [Canvas](https://stephenlyons.dev/canvas/): Spray paint a pixel-art graffiti spot (a wall, a train, a gate) and export it as a PNG
 
 ## Projects
 
