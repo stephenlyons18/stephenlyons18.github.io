@@ -48,6 +48,14 @@ is what runs in the visitor's browser and what builds and deploys the site:
 | **A09 Logging and Alerting Failures** | CodeQL, secret scanning, Dependabot and a post-deploy health check raise alerts; `security.txt` and private advisories take reports. | **R90:** the board tooling sees every card again. |
 | **A10 Mishandling of Exceptional Conditions** | — | **R81:** with site data blocked, reading storage throws, and that stopped the whole site script (no phone menu, no terminal). Storage now goes through one helper that never throws, and each feature starts in its own `try`. **R89:** closing the terminal returns focus to what opened it. |
 
+## Follow-up, 22 December 2026
+
+Checked again: no open Dependabot, CodeQL or secret scanning alerts, and `pnpm audit` is clean.
+
+- **R112:** the Content-Security-Policy now starts from `default-src 'none'` and names each kind of file the site
+  loads. `base-uri` and `form-action` are `'none'` too. The contact form never submits (it only builds a `mailto:`
+  link), so if its script ever failed, the browser can no longer put the message in the page's address.
+
 ## The live site
 
 Checked on 2026-12-10 against the deployed `main`, which includes the CSP, the site address change and the

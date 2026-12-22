@@ -14,7 +14,10 @@ import { createHash } from 'node:crypto';
 
 /** Every directive and its sources, before the per-page hashes. */
 export const POLICY = {
-    'default-src': ["'self'"],
+    // Nothing by default: each kind the site loads is named below; frames, workers, media and the
+    // rest stay off (R112).
+    'default-src': ["'none'"],
+    'font-src': ["'self'"],
     'img-src': ["'self'", 'data:'],
     // The Cloudflare Web Analytics beacon (deployed site only) loads from static.cloudflareinsights.com
     // and reports to cloudflareinsights.com.
@@ -23,8 +26,10 @@ export const POLICY = {
     'style-src': ["'self'"],
     'style-src-attr': ["'unsafe-inline'"],
     'object-src': ["'none'"],
-    'base-uri': ["'self'"],
-    'form-action': ["'self'"],
+    'base-uri': ["'none'"],
+    // The contact form only builds a mailto: link in script. If that script ever fails, this stops
+    // the browser's own submit from putting the message in the page's address.
+    'form-action': ["'none'"],
 };
 
 /** Script types the browser runs (and CSP governs); JSON-LD and other data blocks are skipped. */

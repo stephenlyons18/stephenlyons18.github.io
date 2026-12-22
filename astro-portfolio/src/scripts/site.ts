@@ -35,19 +35,16 @@ function initActiveNav(): void {
 
 function initMobileNav(): void {
     const toggle = document.querySelector<HTMLButtonElement>('.nav-toggle');
-    const nav = document.querySelector<HTMLElement>('.nav-links');
-    if (!toggle || !nav) return;
-
-    toggle.addEventListener('click', () => {
-        toggle.classList.toggle('open');
-        nav.classList.toggle('open');
-    });
-
-    nav.querySelectorAll<HTMLAnchorElement>('a').forEach((a) => {
-        a.addEventListener('click', () => {
-            toggle.classList.remove('open');
-            nav.classList.remove('open');
-        });
+    if (!toggle) return;
+    // aria-expanded is the only state: the drawer and the cross are styled from it (global.css).
+    const isOpen = () => toggle.ariaExpanded === 'true';
+    const set = (open: boolean) => (toggle.ariaExpanded = `${open}`);
+    toggle.addEventListener('click', () => set(!isOpen()));
+    document.querySelector('.nav-links')?.addEventListener('click', () => set(false));
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !isOpen()) return;
+        set(false);
+        toggle.focus();
     });
 }
 

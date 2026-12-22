@@ -61,7 +61,8 @@ const { fixed = false, full = true } = Astro.props;
             </div>
         )}
         <p>
-            &copy; 2026 Stephen Lyons. {full && <>Built with Astro and Motion. </>}
+            {/* Not the © sign: the pixel face squeezes it into one cell, unreadable at this size. */}
+            (c) 2026 Stephen Lyons. {full && <>Built with Astro and Motion. </>}
             <span style="color:var(--ui);">
                 <span class="only-kbd">
                     Press <kbd>Ctrl+K</kbd> for terminal.

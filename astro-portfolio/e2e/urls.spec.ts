@@ -14,6 +14,8 @@ for (const path of PAGES) {
         const bad = await page.$$eval('a[href]', (links) =>
             links
                 .map((a) => a as HTMLAnchorElement)
+                // "#main" (the skip link) is this page, whatever address it was opened at.
+                .filter((a) => !a.getAttribute('href')!.startsWith('#'))
                 .filter((a) => a.origin === location.origin && /\.html?$/.test(a.pathname))
                 .map((a) => a.getAttribute('href')),
         );
