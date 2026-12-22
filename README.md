@@ -11,7 +11,7 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
 - Vanilla TypeScript (bundled with esbuild) for site interactivity and the terminal
 - Build-time ANSI/ASCII art: wildstyle and bubble pieces (titles and original pieces painted in the wall's whitespace) with ink outlines, 3D shading and paint drips, zero runtime JS
 - Pixel type, self-hosted and subset (~22 KB): **Press Start 2P** for display, **Departure Mono** for body. A tiny JetBrains Mono subset sets the art's cells
-- Play, all compositor-only: paint drips that pour out of cards and dividers on hover, cards that tilt toward the cursor, art you can grab and fling (Motion `motion/mini`), and pixel-wipe page transitions. All of it stops under reduced motion
+- Play, all compositor-only: paint drips that pour out of cards and dividers on hover, cards that tilt toward the cursor, art you can grab and fling (on Motion springs), and pixel-wipe page transitions. All of it stops under reduced motion
 - **Spray paint**: tap the can in the bottom-right corner (or press **P**) and paint over the site in its own
   ANSI style: dithered `░▒▓█` spray, real graffiti cap styles (needle, skinny, soft, fat, jumbo, chisel,
   splatter, block pen), theme or custom colours, paint that layers over paint, and drips that run when you hold the
