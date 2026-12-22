@@ -96,6 +96,12 @@ test('every page has one main landmark, and the skip link moves focus into it', 
         const skip = page.locator('.skip-link');
         await expect(skip, path).toBeFocused();
         await expect(skip, path).toBeInViewport();
+        // Dark on the theme colour, whatever the site's link focus style says.
+        const [text, wall] = await skip.evaluate((el) => {
+            const page = getComputedStyle(document.body).backgroundColor;
+            return [getComputedStyle(el).color, page];
+        });
+        expect(text, path).toBe(wall);
         await page.keyboard.press('Enter');
         await expect(page.locator('main'), path).toBeFocused();
     }

@@ -837,6 +837,9 @@ ol {
         display: none;
     }
 }
+code {
+    font-family: inherit;
+}
 .kbd {
     background: var(--bg-elevated);
     border: 1px solid var(--border);
@@ -1007,13 +1010,17 @@ body.js-reveal-ready .reveal.revealed {
 }
 
 /* ---------- Header / Nav ---------- */
+.skip-link,
+a.skip-link:focus {
+    color: var(--bg-primary);
+    text-shadow: none;
+}
 .skip-link {
     position: fixed;
     top: 0;
     left: 0;
     z-index: 10003;
     padding: 1rem;
-    color: var(--bg-primary);
     background: var(--ui);
 }
 .skip-link:not(:focus) {
