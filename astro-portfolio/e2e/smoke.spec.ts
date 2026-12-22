@@ -69,6 +69,27 @@ for (const path of PAGES) {
     });
 }
 
+// R112: if the contact form's script ever failed, the browser's own submit would put the message in the
+// address bar (and the visitor's history). The policy's form-action stops it.
+test('the contact form never submits by itself', async ({ page }) => {
+    await page.goto('/contact/');
+    await page.fill('#name', 'Test');
+    const blocked = await page.evaluate(
+        () =>
+            new Promise<string>((done) => {
+                document.addEventListener('securitypolicyviolation', (e) =>
+                    done(e.effectiveDirective),
+                );
+                // submit() skips the submit event, as if the script had never run.
+                document.querySelector<HTMLFormElement>('#contact-form')!.submit();
+                setTimeout(() => done('not blocked'), 1000);
+            }),
+    );
+    expect(blocked).toBe('form-action');
+    // Read in the page: Playwright's own URL check waits for the navigation that was just blocked.
+    expect(await page.evaluate(() => location.pathname + location.search)).toBe('/contact/');
+});
+
 // R68: every way to write in goes to the site's own address.
 test('contact links and the form go to the site address', async ({ page }) => {
     await page.goto('/contact/');
