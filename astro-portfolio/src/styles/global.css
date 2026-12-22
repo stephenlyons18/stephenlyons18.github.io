@@ -1298,7 +1298,7 @@ body.js-reveal-ready .hero-terminal.reveal.revealed {
     scrollbar-color: var(--ui-dim) var(--bg-secondary);
 }
 
-/* Input row inside the hero terminal (shown after typing animation) */
+/* Input row inside the hero terminal (its place is kept while the intro types) */
 .hero-terminal__input-row {
     display: flex;
     align-items: center;
@@ -1332,20 +1332,44 @@ body.js-reveal-ready .hero-terminal.reveal.revealed {
     color: var(--text-secondary);
     margin-top: 0.25rem;
 }
-
-.typed-cursor {
-    display: inline-block;
-    width: 0.6em;
-    height: 1.15em;
-    background: var(--accent);
-    vertical-align: text-bottom;
-    animation: blink 1s step-end infinite;
-    margin-left: 2px;
+.hero-line--gap {
+    margin-bottom: 0.4rem;
 }
-
-@keyframes blink {
-    50% {
-        opacity: 0;
+/* The intro (src/data/hero.ts): the finished text is there from the first paint, so the box never grows
+   and the page's largest text isn't late (R91). A cover in the window's own colour hides each line until
+   its turn; over a command it then steps off, one character at a time. */
+.is-intro :is(.hero-line, .hero-typed) {
+    position: relative;
+}
+.is-intro .hero-typed {
+    display: inline-block;
+    overflow: hidden;
+    vertical-align: bottom;
+}
+.is-intro :is(.hero-line, .hero-typed)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--bg-secondary);
+}
+.is-intro .hero-line::after {
+    animation: hero-show 1ms steps(1) var(--at) both;
+}
+.is-intro .hero-typed::after {
+    border-left: 0.6em solid var(--accent);
+    animation: hero-type var(--type) steps(var(--n)) var(--at) both;
+}
+.is-intro .hero-terminal__input-row {
+    visibility: hidden;
+}
+@keyframes hero-show {
+    to {
+        visibility: hidden;
+    }
+}
+@keyframes hero-type {
+    to {
+        transform: translateX(100%);
     }
 }
 
@@ -2041,73 +2065,49 @@ html:has(dialog.lightbox[open]) {
     margin-top: 0.5rem;
 }
 
-/* Hover/tap card for a skill — shared by graph and list. */
+/* Hover/tap card for a skill — shared by graph and list. The name in display type, the rest in body. */
 .skill-card {
     z-index: 10;
     width: max-content;
-    max-width: min(280px, calc(100vw - 2rem));
-    padding: 8px 12px;
+    max-width: min(320px, calc(100vw - 2rem));
+    padding: 12px 14px;
     background: var(--bg-elevated);
-    border: 1px solid var(--cat);
-    border-radius: var(--radius);
-    box-shadow: 0 0 12px color-mix(in srgb, var(--cat) 25%, transparent);
-    font-family: var(--font-display);
-    font-size: 0.75rem;
+    border: 2px solid var(--cat);
+    box-shadow: 4px 4px 0 var(--title-x2);
+    font-size: 0.8rem;
     line-height: 1.5;
-    color: var(--cat);
+    color: var(--text-secondary);
     pointer-events: none;
     will-change: transform;
 }
-.skill-card__head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.75rem;
+.skill-card__name {
+    font-family: var(--font-display);
+    font-weight: 400;
+    color: var(--cat);
 }
 .skill-card__weight {
-    font-size: 0.75rem;
-    letter-spacing: -0.05em;
-    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.35rem 0 0.1rem;
 }
-.skill-card__weight > span {
-    color: var(--text-muted);
+.skill-card__weight i {
+    width: 110px;
+    height: 10px;
+    background: linear-gradient(90deg, var(--cat) var(--w), var(--bg-primary) var(--w));
+    outline: 1px solid var(--border-bright);
 }
-.skill-card__cat {
-    color: var(--text-muted);
-    font-size: 0.75rem;
-}
-.skill-card__section {
-    border-top: 1px solid var(--border);
-    margin-top: 4px;
-    padding-top: 4px;
+.skill-card__section,
+.skill-card__foot {
+    border-top: 1px solid var(--border-bright);
+    margin-top: 6px;
+    padding-top: 6px;
 }
 .skill-card__label {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--text-muted);
-}
-.skill-card ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-.skill-card li {
-    color: var(--text-secondary);
-    font-size: 0.75rem;
+    color: var(--cat);
 }
 .skill-card__role {
     color: var(--white);
-}
-.skill-card__date {
-    color: var(--text-muted);
-}
-.skill-card__foot {
-    border-top: 1px solid var(--border);
-    margin-top: 4px;
-    padding-top: 4px;
-    color: var(--text-muted);
-    font-size: 0.75rem;
 }
 
 /* ---------- Timeline ---------- */
@@ -2629,6 +2629,21 @@ a.contact-link:is(:hover, :focus-visible) .contact-link__icon {
     display: flex;
     gap: 6px;
 }
+.terminal-bar__close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -12px -12px -12px 0;
+    border: 0;
+    background: none;
+    color: var(--text-primary);
+    font-size: 1.4rem;
+    cursor: pointer;
+}
+.terminal-bar__close:is(:hover, :focus-visible) {
+    color: var(--ui);
+}
 .terminal-bar__dot {
     width: 12px;
     height: 12px;
@@ -2675,6 +2690,17 @@ a.contact-link:is(:hover, :focus-visible) .contact-link__icon {
     margin-bottom: 0.15rem;
     white-space: pre-wrap;
     word-break: break-word;
+}
+/* Two columns: command and what it does (terminal.ts, ROW). */
+.term-row {
+    display: grid;
+    grid-template-columns: 11ch 1fr;
+    gap: 1ch;
+    margin-bottom: 0.35rem;
+    padding-left: 2ch;
+}
+.term-row > :first-child {
+    color: var(--ui);
 }
 .terminal-line--accent {
     color: var(--ui);
@@ -2832,7 +2858,8 @@ a.contact-link:is(:hover, :focus-visible) .contact-link__icon {
         font-size: 0.78rem;
         padding: 1rem;
         min-height: 120px;
-        max-height: 260px;
+        /* Room for the whole intro at 320px; later output scrolls. */
+        max-height: 27rem;
         /* Wrap long ASCII / paths instead of horizontal scroll */
         word-break: break-word;
     }

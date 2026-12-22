@@ -192,3 +192,30 @@ test('hero: name and subheader have real text, and the terminal sits below the b
     const term = (await page.locator('.hero-terminal').boundingBox())!;
     expect(term.y).toBeGreaterThan(cta.y + cta.height);
 });
+
+test('hero terminal: the finished text is there from the start, the box never grows, then you can type (R91)', async ({
+    page,
+}) => {
+    await page.goto('/');
+    const box = page.locator('.hero-terminal');
+    const input = page.locator('.hero-terminal__input');
+    await expect(page.locator('#hero-typed')).toContainText('intune/');
+    await expect(input).toBeHidden();
+    const start = (await box.boundingBox())!.height;
+    await expect(input).toBeVisible({ timeout: 8000 });
+    expect((await box.boundingBox())!.height).toBeCloseTo(start, 0);
+    // All of it shows without scrolling, and nothing covers it any more.
+    const body = page.locator('#hero-typed');
+    expect(await body.evaluate((b) => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(0);
+    await expect(box).not.toHaveClass(/is-intro/);
+    await input.fill('ls pages');
+    await input.press('Enter');
+    await expect(body).toContainText('/projects/');
+});
+
+test('hero terminal: the intro reads in full without JavaScript', async ({ browser }) => {
+    const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+    await page.goto('/');
+    await expect(page.locator('#hero-typed')).toContainText('Specializing in DevSecOps');
+    await page.context().close();
+});

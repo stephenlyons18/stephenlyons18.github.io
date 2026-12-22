@@ -23,13 +23,6 @@ declare global {
 /** Reduced motion: the OS setting or the accessibility menu (BaseLayout's head script sets the attribute). */
 const motionOff = () => document.documentElement.hasAttribute('data-reduce-motion');
 
-interface HeroLine {
-    prompt?: string;
-    text?: string;
-    output?: string;
-    delay?: number;
-}
-
 function initActiveNav(): void {
     // Compare resolved paths (hrefs are relative after postbuild: "../about/"), slash-insensitive.
     const norm = (p: string) => p.replace(/(index)?\.html$/, '').replace(/\/$/, '') || '/';
@@ -209,134 +202,15 @@ function initScrubber(): void {
     thumb.addEventListener('pointercancel', end);
 }
 
-function initHeroTyping(): void {
-    const el = document.getElementById('hero-typed');
-    if (!el) return;
-    if (el.dataset['typed'] === '1') return;
-    el.dataset['typed'] = '1';
-    el.innerHTML = '';
-
-    const lines: HeroLine[] = [
-        { prompt: 'stephen@lyons:~$ ', text: 'whoami', delay: 80 },
-        { output: 'Stephen Lyons — Cybersecurity Engineer', delay: 30 },
-        { output: '', delay: 200 },
-        { prompt: 'stephen@lyons:~$ ', text: 'cat mission.txt', delay: 70 },
-        {
-            output: 'Building secure, resilient systems at Yamaha Motor Corp.',
-            delay: 30,
-        },
-        {
-            output: 'Specializing in DevSecOps, Cloud Security & Threat Detection.',
-            delay: 30,
-        },
-        { output: '', delay: 200 },
-        { prompt: 'stephen@lyons:~$ ', text: 'ls skills/', delay: 70 },
-        {
-            output: 'terraform/   ansible/   crowdstrike/   netskope/   zscaler/',
-            delay: 30,
-        },
-        {
-            output: 'python/      siem/      aws/           azure/      intune/',
-            delay: 30,
-        },
-    ];
-
-    let lineIdx = 0;
-    let charIdx = 0;
-    let currentEl: HTMLElement | null = null;
-
-    function createLine(): void {
-        if (!el) return;
-        if (lineIdx >= lines.length) {
-            const cursor = document.createElement('span');
-            cursor.className = 'typed-cursor';
-            el.appendChild(cursor);
-            return;
-        }
-
-        const line = lines[lineIdx]!;
-        const div = document.createElement('div');
-
-        if (line.prompt) {
-            const promptSpan = document.createElement('span');
-            promptSpan.className = 'hero-prompt';
-            promptSpan.textContent = line.prompt;
-            div.appendChild(promptSpan);
-
-            const cmdSpan = document.createElement('span');
-            cmdSpan.className = 'hero-command';
-            div.appendChild(cmdSpan);
-            currentEl = cmdSpan;
-        } else {
-            div.className = 'hero-output';
-            currentEl = div;
-        }
-
-        el.appendChild(div);
-        requestAnimationFrame(() => {
-            el!.scrollTop = el!.scrollHeight;
-        });
-        charIdx = 0;
-
-        if (line.text) {
-            typeChar(line);
-        } else if (line.output !== undefined) {
-            currentEl!.textContent = line.output;
-            requestAnimationFrame(() => {
-                el!.scrollTop = el!.scrollHeight;
-            });
-            lineIdx++;
-            setTimeout(createLine, motionOff() ? 0 : line.delay || 100);
-        }
-    }
-
-    function typeChar(line: HeroLine): void {
-        if (!line.text) return;
-        if (charIdx < line.text.length) {
-            currentEl!.textContent = (currentEl!.textContent || '') + line.text[charIdx];
-            requestAnimationFrame(() => {
-                el!.scrollTop = el!.scrollHeight;
-            });
-            charIdx++;
-            setTimeout(() => typeChar(line), motionOff() ? 0 : line.delay || 60);
-        } else {
-            lineIdx++;
-            setTimeout(createLine, motionOff() ? 0 : 300);
-        }
-    }
-
-    setTimeout(createLine, motionOff() ? 0 : 800);
-}
-
-function initHeroTerminalInteractive(): void {
-    const heroTerminal = document.querySelector<HTMLElement>('.hero-terminal');
+/** The home page's terminal: the intro is CSS (src/data/hero.ts); once it's over, visitors can type. */
+function initHeroTerminal(): void {
+    const heroTerminal = document.querySelector<HTMLElement>('[data-hero-terminal]');
     const heroBody = document.getElementById('hero-typed');
-    if (!heroTerminal || !heroBody) return;
+    const input = heroTerminal?.querySelector<HTMLInputElement>('.hero-terminal__input');
+    if (!heroTerminal || !heroBody || !input) return;
 
-    // Wait until the intro animation inserts the cursor, then activate
-    const observer = new MutationObserver(() => {
-        const cursor = heroBody.querySelector('.typed-cursor');
-        if (!cursor) return;
-        observer.disconnect();
-
-        // Remove blinking cursor — we'll replace with an input row
-        cursor.remove();
-        // Make container accessible for interaction
-        heroTerminal.removeAttribute('role');
-        heroTerminal.removeAttribute('aria-label');
-
-        // Input row — appended to heroTerminal (parent), NOT inside scrollable heroBody,
-        // so it's always visible at the bottom of the widget regardless of scroll position.
-        const row = document.createElement('div');
-        row.className = 'hero-terminal__input-row';
-        row.innerHTML =
-            '<span class="hero-prompt">stephen@lyons:~$ </span>' +
-            '<input class="hero-terminal__input" type="text" autocomplete="off" ' +
-            'autocorrect="off" autocapitalize="off" spellcheck="false" ' +
-            'aria-label="Terminal input" placeholder="type a command…" />';
-        heroTerminal.appendChild(row);
-
-        const input = row.querySelector<HTMLInputElement>('.hero-terminal__input')!;
+    const ready = () => {
+        heroTerminal.classList.remove('is-intro');
         const heroHistory: string[] = [];
         let heroHistIdx = -1;
 
@@ -399,18 +273,18 @@ function initHeroTerminalInteractive(): void {
         });
 
         // Auto-scroll whenever new content is appended to heroBody
-        const scrollObserver = new MutationObserver(() => {
+        new MutationObserver(() => {
             requestAnimationFrame(() => {
                 heroBody.scrollTop = heroBody.scrollHeight;
             });
-        });
-        scrollObserver.observe(heroBody, { childList: true, subtree: true, characterData: true });
+        }).observe(heroBody, { childList: true, subtree: true, characterData: true });
 
         // Focus input on click of the terminal widget
         heroTerminal.addEventListener('click', () => input.focus());
-    });
-
-    observer.observe(heroBody, { childList: true, subtree: true });
+    };
+    // Finished, or cancelled (reduced motion turned on part-way): either way it's their turn.
+    const intro = heroBody.getAnimations({ subtree: true }).map((a) => a.finished);
+    void Promise.allSettled(intro).then(ready);
 }
 
 // (Title glitch: pure CSS, .glitch:hover. It used to restart from JS with a forced reflow on every
@@ -689,8 +563,7 @@ const FEATURES: (() => void)[] = [
     initMobileNav,
     initReveal,
     initWallPieces,
-    initHeroTyping,
-    initHeroTerminalInteractive,
+    initHeroTerminal,
     initHeaderScroll,
     initTerminalLoader,
     initFx,

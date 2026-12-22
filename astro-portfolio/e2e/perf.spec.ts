@@ -98,13 +98,18 @@ test('no idle layer bloat: content waiting to reveal is not pre-promoted', async
         await page.waitForLoadState('networkidle');
         // At rest: after the entrances and any drip pour (≤ 2.6 s) have finished.
         await page.waitForTimeout(3000);
+        // The home page's intro types for ~4.5 s under three small covers (R91), which must then go.
+        await expect(page.locator('.is-intro')).toHaveCount(0, { timeout: 8000 });
         layers = [];
         await cdp.send('LayerTree.enable'); // per page: it doesn't survive a navigation
         // A paint-only nudge to get a layer-tree update (a scroll would move cards into the touch
         // focus band and start a pour, which isn't rest).
         await page.evaluate(() => {
             document.body.style.color = 'rgb(1, 2, 3)';
-            requestAnimationFrame(() => (document.body.style.color = ''));
+            // Two frames: undone within one, it's never drawn, and a page truly at rest sends nothing.
+            requestAnimationFrame(() =>
+                requestAnimationFrame(() => (document.body.style.color = '')),
+            );
         });
         await expect.poll(() => layers.length).toBeGreaterThan(0);
         await cdp.send('LayerTree.disable');

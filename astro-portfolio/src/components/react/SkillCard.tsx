@@ -29,12 +29,10 @@ export default function SkillCard({
             className="skill-card"
             style={{ ...style, ['--cat' as string]: meta.color }}
         >
-            <div className="skill-card__head">
-                <strong className="skill-card__name">{skill.name}</strong>
-                <span className="skill-card__weight" aria-label={`${skill.weight} out of 10`}>
-                    {'█'.repeat(skill.weight)}
-                    <span aria-hidden="true">{'░'.repeat(10 - skill.weight)}</span>
-                </span>
+            <strong className="skill-card__name">{skill.name}</strong>
+            <div className="skill-card__weight">
+                <i style={{ ['--w' as string]: `${skill.weight * 10}%` }} aria-hidden="true" />
+                Weight {skill.weight}/10
             </div>
             <div className="skill-card__cat">{meta.label}</div>
             {jobs.length > 0 && (

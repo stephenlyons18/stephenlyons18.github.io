@@ -340,6 +340,58 @@ html[data-reduce-motion] :is(.canvas__undo, .canvas__paint) {
     outline: 1px solid var(--bg-primary);
     pointer-events: none;
 }
+/* Phones: the bar is one row, so the wall keeps the space. */
+.canvas__short {
+    display: none;
+}
+@media (max-width: 600px) {
+    .canvas__bar {
+        flex-wrap: nowrap;
+        gap: 6px;
+        padding: 6px 8px;
+    }
+    .canvas__title,
+    .canvas__word {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .canvas__bar :is(button, a) {
+        padding: 0 0.55rem;
+        font-family: var(--font-body);
+        font-size: 0.85rem;
+        white-space: nowrap;
+    }
+    .canvas__bar .canvas__undo {
+        justify-content: center;
+    }
+    .canvas__bar [popovertarget='canvas-spots'] {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-align: left;
+        text-overflow: ellipsis;
+    }
+}
+/* Too narrow for the spot's name, or type too large: say what the button is for instead. */
+@media (max-width: 359px) {
+    .canvas__bar {
+        gap: 4px;
+        padding: 6px 4px;
+    }
+    .canvas__bar :is(button, a) {
+        padding: 0 0.4rem;
+    }
+    .canvas__short {
+        display: inline;
+    }
+    .canvas__bar [data-canvas-spot-label] {
+        position: absolute;
+        clip-path: inset(50%);
+    }
+}
 @media (max-width: 720px) {
     .canvas__zoombar input {
         width: 72px;
