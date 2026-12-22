@@ -181,3 +181,60 @@ test('hero: the name and the subheader are separate pieces (own entrance, own dr
             .toBe(false);
     }
 });
+
+// ── Entrances (R117) ─────────────────────────────────────────────────────────
+test('home: featured cards in a row are one height, and cards and stats end fully shown', async ({
+    page,
+}) => {
+    await page.goto('/');
+    for (const sel of ['.featured-grid', '.stats-row']) {
+        await page.locator(sel).scrollIntoViewIfNeeded();
+        const parts = page.locator(sel === '.stats-row' ? '.stat' : '.featured-grid .card');
+        for (const el of await parts.all()) {
+            await el.scrollIntoViewIfNeeded();
+            await expect
+                .poll(() =>
+                    el.evaluate((e) => {
+                        const s = getComputedStyle(e);
+                        return [s.opacity, s.translate, s.scale, e.getAnimations().length].join();
+                    }),
+                )
+                .toBe('1,none,none,0');
+        }
+        const rows = new Map<number, Set<number>>();
+        for (const el of await parts.all()) {
+            const b = (await el.boundingBox())!;
+            const y = Math.round(b.y);
+            rows.set(y, (rows.get(y) ?? new Set()).add(Math.round(b.height)));
+        }
+        for (const [y, heights] of rows) expect([...heights], `${sel} row at ${y}`).toHaveLength(1);
+    }
+});
+
+test('about: the job stripe is drawn by scrolling, and stands finished under reduced motion', async ({
+    page,
+}) => {
+    const drawn = () =>
+        page.evaluate(
+            () =>
+                new DOMMatrix(
+                    getComputedStyle(document.querySelector('.timeline')!, '::before').transform,
+                ).d,
+        );
+    const to = (at: number) =>
+        page.evaluate((share) => {
+            const r = document.querySelector('.timeline')!.getBoundingClientRect();
+            scrollTo({
+                top: scrollY + r.top - innerHeight + r.height * share,
+                behavior: 'instant',
+            });
+        }, at);
+    await page.goto('/about/');
+    await to(0.2);
+    await expect.poll(drawn).toBeLessThan(0.6);
+    await to(3);
+    await expect.poll(drawn).toBe(1);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await to(0.2);
+    await expect.poll(drawn).toBe(1);
+});

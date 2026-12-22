@@ -4,13 +4,27 @@
  * focus trap, Escape, top layer and inertness come from the browser. The thumbnail → full-size
  * zoom is a same-document View Transition (one shared view-transition-name), so it costs no
  * library; browsers without it, and reduced motion, get a plain fade.
+ *
+ * With more than one image in a project (R118): previous and next buttons, the arrow keys, or a sideways
+ * swipe. It goes round, and stays inside that project's images.
  */
 ---
 
 <dialog class="lightbox" aria-label="Image viewer">
     <figure class="lightbox-figure">
         <img class="lightbox-img" alt="" sizes="min(90vw, 1000px)" />
-        <figcaption class="lightbox-caption" hidden></figcaption>
+        <figcaption class="lightbox-bar">
+            <span class="lightbox-caption"></span>
+            <span class="lightbox-nav" hidden>
+                <button type="button" data-step="-1" aria-label="Previous image">
+                    ←
+                </button>
+                <span class="lightbox-count" role="status"></span>
+                <button type="button" data-step="1" aria-label="Next image">
+                    →
+                </button>
+            </span>
+        </figcaption>
         <button type="button" class="lightbox-close" aria-label="Close image">
             ✕
         </button>
@@ -21,7 +35,12 @@
     const dialog = document.querySelector<HTMLDialogElement>('dialog.lightbox')!;
     const big = dialog.querySelector<HTMLImageElement>('.lightbox-img')!;
     const caption = dialog.querySelector<HTMLElement>('.lightbox-caption')!;
+    const nav = dialog.querySelector<HTMLElement>('.lightbox-nav')!;
+    const count = dialog.querySelector<HTMLElement>('.lightbox-count')!;
+    /** The thumbnail on show: closing zooms back into it. */
     let opener: HTMLButtonElement | null = null;
+    /** Every thumbnail of the same project. */
+    let set: HTMLButtonElement[] = [];
     let running: ViewTransition | null = null;
 
     const calm = () =>
@@ -48,20 +67,41 @@
         });
     }
 
-    function open(btn: HTMLButtonElement) {
-        const thumb = btn.querySelector('img')!;
+    /** Put a thumbnail's full-size image and caption in the dialog. */
+    function show(btn: HTMLButtonElement) {
         const d = btn.dataset;
         opener = btn;
-        morph(thumb, big, () => {
-            big.src = d.src!;
-            if (d.srcset) big.srcset = d.srcset;
-            else big.removeAttribute('srcset');
-            if (d.width) big.width = +d.width;
-            if (d.height) big.height = +d.height;
-            big.alt = thumb.alt;
-            caption.textContent = d.caption ?? '';
-            caption.hidden = !d.caption;
+        big.src = d.src!;
+        if (d.srcset) big.srcset = d.srcset;
+        else big.removeAttribute('srcset');
+        if (d.width) big.width = +d.width;
+        if (d.height) big.height = +d.height;
+        big.alt = btn.querySelector('img')!.alt;
+        caption.textContent = d.caption ?? '';
+        nav.parentElement!.hidden = nav.hidden && !d.caption;
+        count.textContent = `${set.indexOf(btn) + 1} / ${set.length}`;
+    }
+
+    function open(btn: HTMLButtonElement) {
+        set = [
+            ...btn.closest('.card__images')!.querySelectorAll<HTMLButtonElement>('[data-lightbox]'),
+        ];
+        nav.hidden = set.length < 2;
+        morph(btn.querySelector('img')!, big, () => {
+            show(btn);
             dialog.showModal();
+        });
+    }
+
+    /** One image on or back, going round. The new one slides in from the side it comes from. */
+    function step(by: number) {
+        if (set.length < 2 || !opener) return;
+        running?.skipTransition();
+        show(set[(set.indexOf(opener) + by + set.length) % set.length]!);
+        if (calm()) return;
+        big.animate([{ opacity: 0, transform: `translateX(${by * 48}px)` }, {}], {
+            duration: 220,
+            easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
         });
     }
 
@@ -80,8 +120,38 @@
         const btn = (e.target as Element).closest<HTMLButtonElement>('[data-lightbox]');
         if (btn) open(btn);
     });
-    // Any click in the dialog closes it (the image itself is zoom-out, the rest is backdrop).
-    dialog.addEventListener('click', close);
+    // Any click in the dialog closes it (the image itself is zoom-out, the rest is backdrop), except
+    // on the bar under the image.
+    dialog.addEventListener('click', (e) => {
+        const at = e.target as Element;
+        const by = at.closest<HTMLElement>('[data-step]')?.dataset['step'];
+        if (by) step(+by);
+        else if (!at.closest('.lightbox-bar')) close();
+    });
+    dialog.addEventListener('keydown', (e) => {
+        const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (!by) return;
+        e.preventDefault();
+        step(by);
+    });
+    // Touch: a swipe that is clearly sideways turns the page. (The browser sends no click after one.)
+    let from: Touch | null = null;
+    big.addEventListener(
+        'touchstart',
+        (e) => (from = e.touches.length > 1 ? null : e.touches[0]!),
+        {
+            passive: true,
+        },
+    );
+    big.addEventListener('touchend', (e) => {
+        if (!from) return;
+        const dx = e.changedTouches[0]!.clientX - from.clientX;
+        const dy = e.changedTouches[0]!.clientY - from.clientY;
+        from = null;
+        if (Math.abs(dx) < 48 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+        e.preventDefault();
+        step(dx < 0 ? 1 : -1);
+    });
     // Escape: animate the close instead of the browser's instant one.
     dialog.addEventListener('cancel', (e) => {
         e.preventDefault();

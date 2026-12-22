@@ -949,18 +949,24 @@ body.js-reveal-ready .reveal.revealed {
     }
 }
 
-/* Stagger the homepage featured grid for a more dynamic entrance */
-.featured-grid .card:nth-child(1) {
-    animation-delay: 0s;
+/* The featured cards and the stat tiles stamp in like stickers, one after another (R117). `translate`
+   and `scale`, not `transform`, which belongs to the card's own lift and tilt. */
+@keyframes stamp {
+    from {
+        opacity: 0;
+        translate: 0 18px;
+        scale: 0.9;
+    }
 }
-.featured-grid .card:nth-child(2) {
-    animation-delay: 0.12s;
+body.js-reveal-ready :is(.featured-grid .card, .stat) {
+    --stamp-d: calc(var(--i) * 90ms);
 }
-.featured-grid .card:nth-child(3) {
-    animation-delay: 0.24s;
+body.js-reveal-ready .featured-grid .reveal.revealed,
+body.js-reveal-ready .stats-row.revealed .stat {
+    animation: stamp var(--spring-snappy-t) var(--spring-snappy) var(--stamp-d) backwards;
 }
-.featured-grid .card:nth-child(4) {
-    animation-delay: 0.36s;
+body.js-reveal-ready .stats-row.reveal.revealed {
+    animation: none;
 }
 
 /* ---------- Buttons ---------- */
@@ -1651,9 +1657,6 @@ body.js-reveal-ready .hero-terminal.reveal.revealed {
     border-color: var(--ui-dim);
     box-shadow: 0 0 12px var(--ui-glow);
 }
-.card__image-item {
-    aspect-ratio: 16 / 9;
-}
 .card__image-item img {
     display: block;
     width: 100%;
@@ -1662,18 +1665,16 @@ body.js-reveal-ready .hero-terminal.reveal.revealed {
     object-position: center top;
 }
 .card__image-item figcaption {
-    padding: 0.4rem 0.6rem;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    font-family: var(--font-display);
-    letter-spacing: 0.04em;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
     border-top: 1px solid var(--border);
 }
 /* Thumbnails are buttons (ProjectGallery.astro) that open the lightbox. */
 .card__image-btn {
     display: block;
     width: 100%;
-    height: 100%;
+    aspect-ratio: 16 / 9;
     padding: 0;
     border: 0;
     background: none;
@@ -1734,19 +1735,57 @@ html:has(dialog.lightbox[open]) {
 }
 .lightbox-img {
     display: block;
+    /* A sideways swipe turns the page (Lightbox.astro); pinch and vertical scroll stay the browser's. */
+    touch-action: pan-y pinch-zoom;
     width: 100%;
     height: auto;
     max-height: 80vh;
     object-fit: contain;
     object-position: center;
 }
+/* Under the image: what it is, then previous, count and next when the project has more than one. */
+.lightbox-bar {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    border-top: 1px solid var(--border-bright);
+}
 .lightbox-caption {
+    flex: 1;
     padding: 0.5rem 0.75rem;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    font-family: var(--font-display);
-    letter-spacing: 0.06em;
-    border-top: 1px solid var(--border);
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+.lightbox-nav {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    margin-left: auto;
+}
+.lightbox-bar[hidden],
+.lightbox-nav[hidden] {
+    display: none;
+}
+.lightbox-nav button {
+    width: 48px;
+    min-height: 44px;
+    align-self: stretch;
+    border: 0;
+    border-left: 1px solid var(--border-bright);
+    background: var(--bg-elevated);
+    color: var(--ui);
+    cursor: pointer;
+}
+.lightbox-nav button:is(:hover, :focus-visible) {
+    background: var(--ui);
+    color: var(--bg-primary);
+}
+.lightbox-count {
+    padding: 0 0.8rem;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    color: var(--text-secondary);
 }
 .lightbox-close {
     position: absolute;
@@ -1756,9 +1795,9 @@ html:has(dialog.lightbox[open]) {
     min-height: 44px;
     background: rgba(7, 11, 18, 0.75);
     border: 1px solid var(--border-bright);
-    color: var(--text-secondary);
-    font-family: var(--font-display);
-    font-size: 0.9rem;
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    font-size: 1.2rem;
     line-height: 1;
     border-radius: 4px;
     cursor: pointer;
@@ -2165,6 +2204,50 @@ html:has(dialog.lightbox[open]) {
     opacity: 0.7;
 }
 
+/* The stripe is sprayed down the wall as the page scrolls past it, and each job's pixel pops in as it
+   arrives (R117). Scroll-driven, so it runs on the compositor and only while scrolling; browsers
+   without it, and reduced motion, show the finished timeline. */
+@supports (animation-timeline: view()) {
+    html:not([data-reduce-motion]) {
+        .timeline {
+            view-timeline-name: --jobs;
+        }
+        .timeline-item {
+            view-timeline-name: --job;
+        }
+        .timeline::before {
+            transform-origin: top;
+            animation-name: spray-down;
+            animation-timing-function: linear;
+            animation-fill-mode: both;
+            animation-range: cover 12% cover 88%;
+        }
+        .timeline-item::before {
+            animation-name: pop-in;
+            animation-timing-function: steps(5);
+            animation-fill-mode: both;
+            animation-range: entry 30% entry 90%;
+        }
+    }
+    /* On their own: the minifier folds a timeline into the shorthand, which browsers reject. */
+    html:not([data-reduce-motion]) .timeline::before {
+        animation-timeline: --jobs;
+    }
+    html:not([data-reduce-motion]) .timeline-item::before {
+        animation-timeline: --job;
+    }
+}
+@keyframes spray-down {
+    from {
+        transform: scaleY(0);
+    }
+}
+@keyframes pop-in {
+    from {
+        scale: 0;
+    }
+}
+
 /* ---------- Contact Form ---------- */
 .contact-form {
     max-width: 600px;
@@ -2228,17 +2311,21 @@ html:has(dialog.lightbox[open]) {
     color: var(--ui);
 }
 .contact-link__icon {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    background: var(--bg-card);
+    border: 2px solid var(--border-bright);
+    box-shadow: 3px 3px 0 var(--title-x2);
     color: var(--ui);
-    font-size: 0.85rem;
     flex-shrink: 0;
+    transition: transform var(--spring-bouncy-t) var(--spring-bouncy);
+}
+/* Links only: the location isn't one. */
+a.contact-link:is(:hover, :focus-visible) .contact-link__icon {
+    transform: translate(-2px, -4px);
 }
 
 /* ---------- Footer ---------- */
@@ -2346,26 +2433,42 @@ html:has(dialog.lightbox[open]) {
 }
 
 /* Card link wrapper for featured project tiles */
-/* The link itself never moves (the card inside lifts), so its hit area stays put. */
+/* The link itself never moves (the card inside lifts), so its hit area stays put. The card fills it,
+   so a row of cards is one height with the tech tags on one line. */
 .card-link {
-    display: block;
+    display: flex;
     text-decoration: none;
     color: inherit;
     border-radius: 4px;
+}
+.card-link .card {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+}
+.card-link .card__tag {
+    align-self: flex-start;
+}
+.card-link .card__tech {
+    margin-top: auto;
 }
 .card-link:hover .card::after {
     border-color: var(--ui);
 }
 
-/* Stat counters on homepage */
+/* Stat tiles on the homepage */
 .stats-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2rem;
-    margin-top: 1rem;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    text-align: center;
 }
 .stat {
-    text-align: center;
+    padding: 1.1rem 0.75rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    box-shadow: 4px 4px 0 var(--title-x2);
 }
 .stat__number {
     font-family: var(--font-display);
@@ -2375,10 +2478,17 @@ html:has(dialog.lightbox[open]) {
     text-shadow: 2px 2px 0 var(--title-x2);
 }
 .stat__label {
+    margin-top: 0.4rem;
     font-size: 0.75rem;
-    color: var(--text-muted);
+    line-height: 1.4;
+    color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.08em;
+}
+@media (max-width: 900px) {
+    .stats-row {
+        grid-template-columns: 1fr 1fr;
+    }
 }
 
 /* ---------- About page specifics ---------- */
@@ -2729,12 +2839,11 @@ html:has(dialog.lightbox[open]) {
 
     .page-header {
         /* Explicitly clear the fixed header + safe-area inset + breathing room */
-        padding: calc(var(--header-h) + env(safe-area-inset-top, 0px) + 2.5rem) 0 2rem;
-        margin-bottom: 2rem;
+        padding: calc(var(--header-h) + env(safe-area-inset-top, 0px) + 2.5rem) 0 0;
     }
 
     .section {
-        padding: 3rem 0;
+        padding: 2.25rem 0;
     }
 
     .section-title {
@@ -2749,10 +2858,6 @@ html:has(dialog.lightbox[open]) {
         grid-template-columns: 1fr;
     }
 
-    .stats-row {
-        justify-content: center;
-        gap: 1.5rem;
-    }
     .stat__number {
         font-size: 1.6rem;
     }
@@ -2774,14 +2879,9 @@ html:has(dialog.lightbox[open]) {
         padding: 1.25rem;
     }
 
-    /* Project images: single column on mobile, sensible height */
+    /* Project images: single column on mobile */
     .card__images {
         grid-template-columns: 1fr;
-    }
-    .card__image-item img {
-        height: 220px;
-        object-fit: cover;
-        object-position: center;
     }
 
     /* Timeline pulls left less aggressively */
@@ -3103,6 +3203,8 @@ html[data-title-style='wild'] .accessibility-preview__piece[data-piece='wild'] {
     opacity: 0;
     width: 1px;
     height: 1px;
+    /* Focus scrolls the whole row clear of the sticky foot, not just this pixel. */
+    scroll-margin-block: 3rem;
 }
 .accessibility-switch__text {
     flex: 1;

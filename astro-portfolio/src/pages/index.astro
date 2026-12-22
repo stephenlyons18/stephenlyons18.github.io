@@ -82,7 +82,7 @@ import { featuredProjects } from '../data/projects';
 
             <div class="featured-grid">
                 {featuredProjects.map((p, i) => (
-                    <a href={`/projects#${p.id}`} class="card-link">
+                    <a href={`/projects#${p.id}`} class="card-link" style={`--i:${i}`}>
                         <article class="card reveal">
                             <span class="card__tag">{p.featuredTag ?? p.tag}</span>
                             <h3 class="card__title glitch">{p.featuredTitle ?? p.title}</h3>
@@ -214,49 +214,19 @@ import { featuredProjects } from '../data/projects';
             </div>
 
             <AnsiDivider seed={6} />
-            <div
-                class="stats-row reveal"
-                style="display: flex; justify-content: center; align-items: center; gap: 2rem; flex-wrap: wrap; text-align: center;"
-            >
-                <div class="stat">
-                    <div class="stat__number">3+</div>
-                    <div class="stat__label">Years in Cybersecurity</div>
-                </div>
-                <div class="stat">
-                    <div class="stat__number">5+</div>
-                    <div class="stat__label">Professional Roles</div>
-                </div>
-                <div class="stat">
-                    <div class="stat__number">10+</div>
-                    <div class="stat__label">Security Tools Managed</div>
-                </div>
-                <div class="stat">
-                    <div class="stat__number">B.S.</div>
-                    <div class="stat__label">Computer Science, CSULB</div>
-                </div>
+            <div class="stats-row reveal">
+                {[
+                    ['3+', 'Years in Cybersecurity'],
+                    ['5+', 'Professional Roles'],
+                    ['10+', 'Security Tools Managed'],
+                    ['B.S.', 'Computer Science, CSULB'],
+                ].map(([number, label], i) => (
+                    <div class="stat" style={`--i:${i}`}>
+                        <div class="stat__number">{number}</div>
+                        <div class="stat__label">{label}</div>
+                    </div>
+                ))}
             </div>
-            <style>
-                .stats-row {
-                    display: flex;
-                    justify-content: center;
-                    align-items: center;
-                    gap: 2rem;
-                    flex-wrap: wrap;
-                    text-align: center;
-                }
-                .stat {
-                    min-width: 120px;
-                }
-                @media (max-width: 600px) {
-                    .stats-row {
-                        flex-direction: column;
-                        gap: 1.25rem;
-                    }
-                    .stat {
-                        min-width: 0;
-                    }
-                }
-            </style>
         </div>
     </section>
 
@@ -264,7 +234,9 @@ import { featuredProjects } from '../data/projects';
     <section class="section" aria-label="Call to action">
         <div class="container" style="text-align:center;">
             <div class="reveal">
-                <span class="section-label">Let's Connect</span>
+                <span class="section-label" style="justify-content:center;">
+                    Let's Connect
+                </span>
                 <h2 class="section-title">Interested in Working Together?</h2>
                 <p style="color:var(--text-secondary);max-width:500px;margin:0 auto 2rem;font-size:0.95rem;">
                     I'm always open to discussing cybersecurity challenges, DevSecOps best
