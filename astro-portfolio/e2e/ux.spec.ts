@@ -36,7 +36,7 @@ test('header nav reaches every page', async ({ page, isMobile }) => {
     ] as const) {
         if (isMobile) {
             await page.locator('.nav-toggle').click();
-            await expect(page.locator('.nav-links')).toHaveClass(/open/);
+            await expect(page.locator('.nav-toggle')).toHaveAttribute('aria-expanded', 'true');
         }
         await page.locator('.nav-links').getByRole('link', { name: label }).click();
         await expect(page).toHaveURL(url);
@@ -54,10 +54,51 @@ test('mobile menu: toggles, has 44px targets, and closes after navigating', asyn
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
     await toggle.click();
-    await expect(page.locator('.nav-links')).toHaveClass(/open/);
+    await expect(page.locator('.nav-toggle')).toHaveAttribute('aria-expanded', 'true');
     await page.locator('.nav-links').getByRole('link', { name: 'Projects' }).click();
     await expect(page).toHaveURL(/\/projects\//);
-    await expect(page.locator('.nav-links')).not.toHaveClass(/open/);
+    await expect(page.locator('.nav-toggle')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('mobile menu: closed it is hidden and takes no focus; Escape closes it', async ({
+    page,
+    isMobile,
+}) => {
+    test.skip(!isMobile, 'hamburger only on phones');
+    await page.goto('/contact/');
+    const nav = page.locator('.nav-links');
+    const toggle = page.locator('.nav-toggle');
+    await expect(nav).toBeHidden();
+    // Skip link, logo, then the header buttons: never a link of the closed menu.
+    for (let i = 0; i < 5; i++) {
+        await page.keyboard.press('Tab');
+        expect(await page.evaluate(() => !!document.activeElement?.closest('.nav-links'))).toBe(
+            false,
+        );
+    }
+    await toggle.click();
+    await expect(nav).toBeVisible();
+    await expect(nav.locator('[aria-current="page"]')).toHaveText(/contact/i);
+    await page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeFocused();
+    await expect(nav).toBeHidden();
+});
+
+test('every page has one main landmark, and the skip link moves focus into it', async ({
+    page,
+}) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // no boot overlay animation in the way
+    for (const path of PAGES) {
+        await page.goto(path);
+        await expect(page.locator('main'), path).toHaveCount(1);
+        await page.keyboard.press('Tab');
+        const skip = page.locator('.skip-link');
+        await expect(skip, path).toBeFocused();
+        await expect(skip, path).toBeInViewport();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('main'), path).toBeFocused();
+    }
 });
 
 test('keyboard: Tab reaches the nav, and focus is visible', async ({ page, isMobile }) => {

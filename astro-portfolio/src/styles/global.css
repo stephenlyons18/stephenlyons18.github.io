@@ -1007,6 +1007,21 @@ body.js-reveal-ready .reveal.revealed {
 }
 
 /* ---------- Header / Nav ---------- */
+.skip-link {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 10003;
+    padding: 1rem;
+    color: var(--bg-primary);
+    background: var(--ui);
+}
+.skip-link:not(:focus) {
+    transform: translateY(-110%);
+}
+main {
+    outline: none;
+}
 .site-header {
     position: fixed;
     top: 0;
@@ -1139,13 +1154,13 @@ body.js-reveal-ready .reveal.revealed {
     transition: all 0.3s var(--ease);
     border-radius: 2px;
 }
-.nav-toggle.open span:nth-child(1) {
+.nav-toggle[aria-expanded='true'] span:nth-child(1) {
     transform: rotate(45deg) translate(5px, 5px);
 }
-.nav-toggle.open span:nth-child(2) {
+.nav-toggle[aria-expanded='true'] span:nth-child(2) {
     opacity: 0;
 }
-.nav-toggle.open span:nth-child(3) {
+.nav-toggle[aria-expanded='true'] span:nth-child(3) {
     transform: rotate(-45deg) translate(5px, -5px);
 }
 
@@ -2562,12 +2577,6 @@ html:has(dialog.lightbox[open]) {
     color: var(--white);
 }
 
-.terminal-input-row {
-    display: flex;
-    align-items: center;
-    margin-top: 0.5rem;
-    flex-shrink: 0;
-}
 .terminal-prompt {
     color: var(--ui);
     margin-right: 0.5rem;
@@ -2635,13 +2644,15 @@ html:has(dialog.lightbox[open]) {
         gap: 1rem;
         border-bottom: 1px solid var(--border);
         transform: translateY(-110%);
-        transition: transform 0.3s var(--ease);
-        /* Prevent intercepting pointer events while hidden */
-        pointer-events: none;
+        /* Hidden while closed, so its links take no focus and its edge never shows in the header. */
+        visibility: hidden;
+        transition:
+            transform 0.3s var(--ease),
+            visibility 0.3s;
     }
-    .nav-links.open {
-        transform: translateY(0);
-        pointer-events: auto;
+    .site-header:has(.nav-toggle[aria-expanded='true']) .nav-links {
+        transform: none;
+        visibility: visible;
     }
     .nav-links a {
         /* Larger tap targets on mobile */
@@ -2799,8 +2810,7 @@ html:has(dialog.lightbox[open]) {
     .site-header,
     .scroll-progress,
     .scrub,
-    .terminal-overlay,
-    #matrix-canvas {
+    .terminal-overlay {
         display: none !important;
     }
     body {

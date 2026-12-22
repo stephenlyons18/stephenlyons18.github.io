@@ -117,6 +117,10 @@ const CF_ANALYTICS =
         />
     </head>
     <body>
+        {/* First stop for the keyboard; shows only while focused (R109). */}
+        <a href="#main" class="skip-link">
+            Skip to content
+        </a>
         {showScrollProgress && (
             <>
                 <div class="scroll-progress" aria-hidden="true">
@@ -131,7 +135,14 @@ const CF_ANALYTICS =
 
         {showHeader && <Header />}
 
-        <slot />
+        {/* The canvas and 404 pages bring their own <main>, which their layout depends on. */}
+        {kind === 'canvas' || kind === 'error' ? (
+            <slot />
+        ) : (
+            <main id="main" tabindex="-1">
+                <slot />
+            </main>
+        )}
 
         {showFooter && <Footer fixed={fixedFooter} full={fullFooter} />}
 

@@ -35,9 +35,13 @@ const mini = (style: 'bubble' | 'wild') =>
         <a href="/" class="logo" aria-label="Stephen Lyons — Home">
             <span class="logo-bracket">[</span>SL<span class="logo-bracket">]</span>
         </a>
-        <nav class="nav-links" role="navigation" aria-label="Main navigation">
+        <nav class="nav-links" id="nav" aria-label="Main navigation">
             {ROUTES.filter((r) => r.nav !== false).map((r) => (
-                <a href={r.path} class:list={[isActive(r.path) && 'active']}>
+                <a
+                    href={r.path}
+                    class:list={[isActive(r.path) && 'active']}
+                    aria-current={isActive(r.path) ? 'page' : undefined}
+                >
                     {r.name}
                 </a>
             ))}
@@ -71,7 +75,7 @@ const mini = (style: 'bubble' | 'wild') =>
                 <span class="nav-terminal-btn__label">Terminal</span>
             </button>
         </div>
-        <button class="nav-toggle" aria-label="Toggle mobile navigation" aria-expanded="false">
+        <button class="nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="nav">
             <span></span>
             <span></span>
             <span></span>
