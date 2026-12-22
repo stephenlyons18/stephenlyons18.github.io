@@ -258,8 +258,11 @@ avatar stays bubble.
 - **Headers** (`AnsiTitle.astro`, `piece.ts` → `bubble.ts` / `wild.ts`): bubble for the hero, its subheader, the
   page titles, the 404 and the "SL" avatar. Long titles stack into 2 (or up to `lines`) balanced lines by container query when one line
   would drop below a legible unit size; only the last line keeps the arrow.
-  With the accessibility menu's **Plain headings**, the art hides and its real heading shows instead: Press Start 2P,
-  the same burner gradient and a two-step block extrusion (`drop-shadow` in `--title-x1`/`--title-x2`).
+  **Plain** is the third heading style (R114, user pick 2026-12-22), one tap from Bubble and Wildstyle: the art
+  hides and its real heading shows. White Press Start 2P (never a gradient fill, which cost contrast), a two-step
+  block shadow in `--title-x1`/`--title-x2`, and under an `h1` a bar in the bubble ramp. A tagline is smaller, in
+  `--ui`, with no bar. With **Readable font** it turns into a heavier sans with no shadow. It must read at a glance
+  in every theme and at 320px.
 - **Wall pieces** (`wall.ts`, R32; user direction 2026-10-20 replacing R27's fixed spots): original leet
   pieces painted on the brick wall, **different on every visit**. Words: PWN, PWN3D, H4CK, CV3, LY0NS, SL,
   r00t, 0DAY, SUD0, 1337 (slashed `0`, lowercase `r`).
@@ -469,7 +472,7 @@ Sources (research, 2026-12-10): [Graffiti in New York City](https://en.wikipedia
   - Wider cards only lift.
   - All cards squash on press, and buttons squash too.
 - **Draggable art** (`[data-drag]`): the hero name, the 404 piece (mouse only) and the avatar (any pointer).
-  They stretch against a rubber band and snap home on a Motion spring. In plain-headings mode the title stays
+  They stretch against a rubber band and snap home on a Motion spring. In the Plain style the title stays
   put and selectable.
 
 ## Future (not built)

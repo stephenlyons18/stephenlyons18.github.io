@@ -2,7 +2,13 @@
    Site Interactivity (TypeScript port of main.js)
    ============================================================ */
 
-import { ACCESSIBILITY_KEY, DEFAULT_THEME, THEME_KEY, TITLE_STYLE_KEY } from '../data/themes';
+import {
+    ACCESSIBILITY_KEY,
+    DEFAULT_THEME,
+    DEFAULT_TITLE_STYLE,
+    THEME_KEY,
+    TITLE_STYLE_KEY,
+} from '../data/themes';
 import { PAINT_ART_KEY } from '../data/paint';
 import { readStore, writeStore } from './storage';
 import type { PaintApi } from './paintApi';
@@ -620,7 +626,7 @@ function initAccessibilityMenu(): void {
 // ── Heading style + colours (Header.astro, R30) ─────────────────────────────
 // Two radio groups that set <html data-title-style> and <html data-theme>, the same attributes and
 // localStorage keys as the terminal's `style` and `theme` (src/data/themes.ts). CSS does the rest:
-// both title styles are already in the page, and every colour is a token, so nothing re-renders.
+// every title style is already in the page, and every colour is a token, so nothing re-renders.
 // The preview box is drawn from the same tokens; hovering or focusing a colour previews it there.
 function initHeadingPicker(menu: HTMLElement): { reset: () => void } {
     const root = document.documentElement;
@@ -633,23 +639,21 @@ function initHeadingPicker(menu: HTMLElement): { reset: () => void } {
     const label = (input: HTMLInputElement | undefined) =>
         input?.closest('label')?.textContent?.trim() ?? '';
     const sync = () => {
-        const style = root.getAttribute('data-title-style') || 'bubble';
+        const style = root.getAttribute('data-title-style') || DEFAULT_TITLE_STYLE;
         const theme = root.getAttribute('data-theme') || DEFAULT_THEME;
         for (const r of styles) r.checked = r.value === style;
         for (const r of themes) r.checked = r.value === theme;
         if (name)
             name.textContent = `${label(themes.find((r) => r.checked))} · ${label(styles.find((r) => r.checked))}`;
     };
-    const setStyle = (v: string) => {
-        if (v === 'wild') root.setAttribute('data-title-style', 'wild');
-        else root.removeAttribute('data-title-style');
-        store(TITLE_STYLE_KEY, v === 'wild' ? 'wild' : null);
+    // A default is no attribute and nothing saved.
+    const pick = (attr: string, key: string, none: string) => (v: string) => {
+        if (v === none) root.removeAttribute(attr);
+        else root.setAttribute(attr, v);
+        store(key, v === none ? null : v);
     };
-    const setTheme = (v: string) => {
-        if (v === DEFAULT_THEME) root.removeAttribute('data-theme');
-        else root.setAttribute('data-theme', v);
-        store(THEME_KEY, v);
-    };
+    const setStyle = pick('data-title-style', TITLE_STYLE_KEY, DEFAULT_TITLE_STYLE);
+    const setTheme = pick('data-theme', THEME_KEY, DEFAULT_THEME);
     for (const r of styles) r.addEventListener('change', () => r.checked && setStyle(r.value));
     for (const r of themes) {
         r.addEventListener('change', () => r.checked && setTheme(r.value));
@@ -670,9 +674,8 @@ function initHeadingPicker(menu: HTMLElement): { reset: () => void } {
     sync();
     return {
         reset: () => {
-            setStyle('bubble');
+            setStyle(DEFAULT_TITLE_STYLE);
             setTheme(DEFAULT_THEME);
-            store(THEME_KEY, null);
         },
     };
 }

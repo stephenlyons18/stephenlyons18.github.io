@@ -150,7 +150,7 @@ function initDrag() {
             if (stopped || (fineOnly && e.pointerType === 'touch') || e.button > 0) return;
             // Plain headings: the title is readable text now, so leave it selectable and still.
             if (
-                root.hasAttribute('data-accessibility-plain') &&
+                root.getAttribute('data-title-style') === 'plain' &&
                 el.querySelector('.ansi-title__text')
             )
                 return;
