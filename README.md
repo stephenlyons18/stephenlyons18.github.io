@@ -48,7 +48,7 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
 Press **Ctrl+K** / **⌘K** (or the `>_` button) on any page; the homepage hero terminal is live too.
 
 `help` · `whoami` · `ls pages` · `cd <page>` · `skills` · `projects` · `experience` · `education` · `contact` ·
-`theme <burner|mint|defcon|sunset|phosphor>` · `style <bubble|wildstyle>` · `matrix` · `clear` · `exit` · and `sudo`, if you must. Tab completes and
+`theme <burner|mint|defcon|sunset|phosphor>` · `style <bubble|wildstyle|plain>` · `matrix` · `clear` · `exit` · and `sudo`, if you must. Tab completes and
 ↑/↓ walks history.
 
 ## Spray paint

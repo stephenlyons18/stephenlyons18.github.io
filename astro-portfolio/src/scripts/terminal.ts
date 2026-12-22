@@ -99,8 +99,8 @@ const COMMANDS: Record<string, CommandDef> = {
     clear: { desc: 'Clear terminal screen', fn: cmdClear },
     exit: { desc: 'Close the terminal', fn: cmdExit },
     close: { desc: 'Close the terminal (alias)', fn: cmdExit },
-    theme: { desc: 'Colours: burner|mint|defcon|sunset|phosphor', fn: cmdTheme },
-    style: { desc: 'Heading letters: bubble|wildstyle|plain', fn: cmdStyle },
+    theme: { desc: 'Colours: burner, mint, defcon, sunset, phosphor', fn: cmdTheme },
+    style: { desc: 'Heading letters: bubble, wildstyle, plain', fn: cmdStyle },
     matrix: { desc: 'Trigger Matrix rain easter egg', fn: cmdMatrix },
     sudo: { desc: '???', fn: cmdSudo },
 };
@@ -117,17 +117,34 @@ function scrollEl(el: HTMLElement): void {
     el.scrollTop = el.scrollHeight;
 }
 
-/** An empty line. The banner's (a-f0…a-f7) are art, so screen readers skip them. */
-function newLine(cls: string): HTMLDivElement {
+/**
+ * A line of output, ready for its text. Wrapped text hangs under where it began, past any indent, box
+ * edge or bullet (R119), so a phone's narrow window stays readable. The banner's lines (a-f0…a-f7) are
+ * art, so screen readers skip them.
+ */
+function newLine(text: string, cls: string): HTMLDivElement {
     const div = document.createElement('div');
     div.className = lineClass(cls);
     if (cls.startsWith('a-f')) div.ariaHidden = 'true';
+    const lead = /^[\s│║>•▶]*/.exec(text)![0].length;
+    if (lead) {
+        div.style.paddingLeft = `${lead}ch`;
+        div.style.textIndent = `-${lead}ch`;
+    }
     return div;
 }
 
-function appendLine(outputEl: HTMLElement, text: string, cls?: string): void {
-    const div = newLine(cls ?? '');
-    div.textContent = text;
+/** `name<tab>description` is a two-column row: names line up, and descriptions wrap in their column. */
+const ROW = '\t';
+function appendLine(outputEl: HTMLElement, text: string, cls = ''): void {
+    const div = newLine(text, cls);
+    const [name, desc] = text.split(ROW);
+    if (desc === undefined) div.textContent = text;
+    else {
+        div.classList.add('term-row');
+        for (const part of [name!, desc])
+            div.appendChild(document.createElement('span')).textContent = part;
+    }
     outputEl.appendChild(div);
     scrollEl(outputEl);
 }
@@ -173,8 +190,8 @@ function streamLines(
         }
         const text = lines[i]!;
         i++;
-        if (text.length <= CHAR_LIMIT) {
-            const div = newLine(clsAt(i - 1));
+        if (text.length <= CHAR_LIMIT && !text.includes(ROW)) {
+            const div = newLine(text, clsAt(i - 1));
             outputEl.appendChild(div);
             let c = 0;
             function nextChar(): void {
@@ -229,12 +246,13 @@ function buildTerminal(): void {
 <div class="terminal-wrap">
 <div class="terminal-panel">
 <div class="terminal-bar">
-<div class="terminal-bar__dots">
-<span class="terminal-bar__dot terminal-bar__dot--red" title="Close" tabindex="0" role="button" aria-label="Close terminal"></span>
+<div class="terminal-bar__dots" aria-hidden="true">
+<span class="terminal-bar__dot terminal-bar__dot--red"></span>
 <span class="terminal-bar__dot terminal-bar__dot--yellow"></span>
 <span class="terminal-bar__dot terminal-bar__dot--green"></span>
 </div>
 <span class="terminal-bar__title">stephen@lyons:~$</span>
+<button type="button" class="terminal-bar__close" aria-label="Close terminal">✕</button>
 </div>
 <div class="terminal-body" id="terminal-body"></div>
 <div style="padding: 0 1.25rem 1rem; display: flex; align-items: center;">
@@ -250,14 +268,9 @@ ${termDrips()}
     popupBody = overlay.querySelector<HTMLDivElement>('#terminal-body')!;
     inputEl = overlay.querySelector<HTMLInputElement>('#terminal-input')!;
 
-    // Any of the three window dots closes it; the red one is the keyboard-reachable button.
-    for (const dot of overlay.querySelectorAll('.terminal-bar__dot'))
-        dot.addEventListener('click', closeTerminal);
-    overlay
-        .querySelector<HTMLElement>('.terminal-bar__dot--red')!
-        .addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') closeTerminal();
-        });
+    // The ✕ closes it; so do the three window dots, for a mouse.
+    for (const el of overlay.querySelectorAll('.terminal-bar__dot, .terminal-bar__close'))
+        el.addEventListener('click', closeTerminal);
 
     overlay.addEventListener('click', (e) => {
         if (e.target === overlay) closeTerminal();
@@ -421,7 +434,7 @@ function cmdHelp(_args: string[], outputEl: HTMLElement, onDone?: () => void): v
         '',
         ...Object.entries(COMMANDS)
             .filter(([name]) => name !== 'close')
-            .map(([name, c]) => `  ${name.padEnd(14)} ${c.desc}`),
+            .map(([name, c]) => `${name}\t${c.desc}`),
         '',
         'Tip: use Tab for auto-completion, ↑/↓ for history.',
         '',
@@ -454,7 +467,7 @@ function cmdLs(args: string[], outputEl: HTMLElement, onDone?: () => void): void
             '  Pages:',
             ...Object.entries(PAGES)
                 .filter(([name]) => name !== 'index')
-                .map(([name, path]) => `    ${name.padEnd(12)} → ${path}`),
+                .map(([name, path]) => `${name}\t→ ${path}`),
             '',
         ];
         streamLines(lines, '', outputEl, onDone);
@@ -565,11 +578,11 @@ function cmdExperience(_args: string[], outputEl: HTMLElement, onDone?: () => vo
 function cmdEducation(_args: string[], outputEl: HTMLElement, onDone?: () => void): void {
     const lines = [
         '',
-        '  ┌─────────────────────────────────────────────────┐',
-        '  │  California State University, Long Beach        │',
-        '  │  B.S. Computer Science — Aug 2019 – May 2023   │',
-        '  │  Minor: Cyber Security Applications             │',
-        '  └─────────────────────────────────────────────────┘',
+        '  ┌─ California State University, Long Beach',
+        '  │  B.S. Computer Science',
+        '  │  Aug 2019 – May 2023',
+        '  │  Minor: Cyber Security Applications',
+        '  └──────────────────────',
         '',
         '  Relevant Courses:',
         '    • Algorithms       • Data Structures',
@@ -589,16 +602,12 @@ function cmdEducation(_args: string[], outputEl: HTMLElement, onDone?: () => voi
 function cmdContact(_args: string[], outputEl: HTMLElement, onDone?: () => void): void {
     const lines = [
         '',
-        '  ┌─ Contact Info',
-        '  │',
-        `  │  Email    ${EMAIL}`,
-        '  │  Website  stephenlyons.dev',
-        '  │  Location Southern California',
-        '  │',
-        '  │  GitHub   github.com/stephenlyons18',
-        '  │  LinkedIn linkedin.com/in/stephen-lyons',
-        '  │',
-        '  └──────────────────────',
+        '  Contact Info',
+        `Email\t${EMAIL}`,
+        'Website\tstephenlyons.dev',
+        'Location\tSouthern California',
+        'GitHub\tgithub.com/stephenlyons18',
+        'LinkedIn\tlinkedin.com/in/stephen-lyons',
         '',
     ];
     streamLines(lines, '', outputEl, onDone);
@@ -622,8 +631,7 @@ function cmdTheme(args: string[], outputEl: HTMLElement, onDone?: () => void): v
             '  Usage: theme <name>',
             '',
             ...THEMES.map(
-                (th) =>
-                    `  ${th.id === current ? '▶' : ' '} ${th.label.toLowerCase().padEnd(10)} ${th.desc}`,
+                (th) => `${th.id === current ? '▶ ' : ''}${th.label.toLowerCase()}\t${th.desc}`,
             ),
             '',
         ];
@@ -648,8 +656,7 @@ function cmdStyle(args: string[], outputEl: HTMLElement, onDone?: () => void): v
             '  Usage: style <name>',
             '',
             ...TITLE_STYLES.map(
-                (st) =>
-                    `  ${st.id === current ? '▶' : ' '} ${st.label.toLowerCase().padEnd(10)} ${st.desc}`,
+                (st) => `${st.id === current ? '▶ ' : ''}${st.label.toLowerCase()}\t${st.desc}`,
             ),
             '',
         ];
@@ -665,8 +672,12 @@ function cmdStyle(args: string[], outputEl: HTMLElement, onDone?: () => void): v
 }
 
 function cmdMatrix(_args: string[], outputEl: HTMLElement, onDone?: () => void): void {
-    appendLine(outputEl, 'Initiating Matrix rain sequence...', 'accent');
-    triggerMatrixEasterEgg();
+    if (document.documentElement.hasAttribute('data-reduce-motion'))
+        appendLine(outputEl, 'The rain stays off while motion is reduced.', 'dim');
+    else {
+        appendLine(outputEl, 'Initiating Matrix rain sequence...', 'accent');
+        triggerMatrixEasterEgg();
+    }
     onDone?.();
 }
 
@@ -703,13 +714,14 @@ function triggerMatrixEasterEgg(): void {
 
     let frame = 0;
     const maxFrames = 180;
+    const green =
+        getComputedStyle(document.documentElement).getPropertyValue('--ui').trim() || '#00FF41';
 
     function draw(): void {
         if (!ctx || !canvas) return;
         ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle =
-            getComputedStyle(document.documentElement).getPropertyValue('--ui').trim() || '#00FF41';
+        ctx.fillStyle = green;
         ctx.font = "15px 'Departure Mono', monospace";
 
         for (let i = 0; i < drops.length; i++) {

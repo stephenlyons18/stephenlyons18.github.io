@@ -41,6 +41,9 @@ const enter = `(function(){var h=document.documentElement;h.classList.add('canva
                 <button type="button" popovertarget="canvas-spots" aria-haspopup="dialog">
                     <span class="canvas__sr">Spot: </span>
                     <span data-canvas-spot-label>Brick wall</span>
+                    <span class="canvas__short" aria-hidden="true">
+                        Spot
+                    </span>
                 </button>
                 <button
                     type="button"
@@ -61,7 +64,7 @@ const enter = `(function(){var h=document.documentElement;h.classList.add('canva
                             d="M0 3h1v2H0zM1 2h1v4H1zM2 1h1v6H2zM3 3h5v2H3zM7 4h2v4H7zM3 7h5v2H3z"
                         ></path>
                     </svg>
-                    Undo
+                    <span class="canvas__word">Undo</span>
                 </button>
                 <button
                     type="button"
@@ -72,7 +75,7 @@ const enter = `(function(){var h=document.documentElement;h.classList.add('canva
                     Paint
                 </button>
                 <button type="button" class="canvas__export" data-canvas-export>
-                    Export PNG
+                    Export <span class="canvas__word">PNG</span>
                 </button>
                 <a
                     class="canvas__close"

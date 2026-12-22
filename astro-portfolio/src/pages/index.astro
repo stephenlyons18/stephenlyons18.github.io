@@ -3,7 +3,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import AnsiTitle from '../components/AnsiTitle.astro';
 import AnsiDivider from '../components/AnsiDivider.astro';
 import AnsiDrips from '../components/AnsiDrips.astro';
+import { HERO_LINES, HERO_PROMPT, heroSchedule } from '../data/hero';
 import { featuredProjects } from '../data/projects';
+
+const intro = heroSchedule();
 ---
 
 <BaseLayout
@@ -49,11 +52,9 @@ import { featuredProjects } from '../data/projects';
                         Get In Touch
                     </a>
                 </div>
-                <div
-                    class="hero-terminal reveal"
-                    role="img"
-                    aria-label="Animated terminal introduction"
-                >
+                {/* .is-intro covers the lines until their turn (global.css); site.ts drops it at the
+                     end and shows the input. */}
+                <div class="hero-terminal is-intro reveal" data-hero-terminal>
                     <div class="hero-terminal__bar">
                         <span class="hero-terminal__dot hero-terminal__dot--red"></span>
                         <span class="hero-terminal__dot hero-terminal__dot--yellow"></span>
@@ -66,7 +67,45 @@ import { featuredProjects } from '../data/projects';
                         tabindex="0"
                         role="group"
                         aria-label="Terminal output"
-                    ></div>
+                    >
+                        {HERO_LINES.map((l, i) => (
+                            <div
+                                class:list={[
+                                    'hero-line',
+                                    !l.typed && 'hero-output',
+                                    l.gap && 'hero-line--gap',
+                                ]}
+                                style={`--at:${intro[i]!.at}ms`}
+                            >
+                                {l.typed ? (
+                                    <>
+                                        <span class="hero-prompt">{HERO_PROMPT}</span>{' '}
+                                        <span
+                                            class="hero-command hero-typed"
+                                            style={`--n:${l.text.length};--type:${intro[i]!.type}ms`}
+                                        >
+                                            {l.text}
+                                        </span>
+                                    </>
+                                ) : (
+                                    l.text
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                    <div class="hero-terminal__input-row">
+                        <span class="hero-prompt">{HERO_PROMPT}</span>
+                        <input
+                            class="hero-terminal__input"
+                            type="text"
+                            autocomplete="off"
+                            autocorrect="off"
+                            autocapitalize="off"
+                            spellcheck="false"
+                            aria-label="Terminal input"
+                            placeholder="type a command…"
+                        />
+                    </div>
                 </div>
             </div>
         </div>
