@@ -33,8 +33,9 @@ hand-offs. The board and PRs are the coordination layer.
   passed, with no bypass. CI skips PRs that touch neither `astro-portfolio/` nor workflows, so for one of those
   run `gh workflow run ci.yml --ref <head-branch>` to put the check on its head commit.
 - `dev`: integration. Default base for normal work.
-- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **None open now.** The last one,
-  `epic/canvas` (R92–R108: canvas mode and the title lettering), merged into `dev` in #129. While an epic exists, work-item branches are cut from
+- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **Open now:** `epic/polish-v2`
+  (R109–R120: site audit, readability, layout and motion). The last one, `epic/canvas` (R92–R108), merged into `dev`
+  in #129. While an epic exists, work-item branches are cut from
   it and PR into it. When the epic is done, it PRs into `dev` as one grouped PR (that's where the user signs off),
   and the branch is deleted after merge. With no epic open, items branch from and PR into `dev`.
 - Archive and media branches are never merged: `archive/old-html` (the pre-Astro site), `pr-media` (PR screenshots).
@@ -186,7 +187,8 @@ pnpm preview        # serve dist/
     Zoom and pan (R100; the plain wheel zooms since R104) are one transform on `.canvas__view` (maths in `src/lib/canvas/view.ts`), which holds
     the spot and the paint: paint.ts maps the pointer back through `BoardOpts.view()` and measures the
     layout box (`offsetWidth`), so cells never change with the zoom. Spots are drawn by `src/lib/canvas/` (below).
-  - It loads `fx.js` (Motion's `motion/mini` + `spring`: card tilt, draggable art, touch focus) on idle,
+  - It loads `fx.js` (Motion's `spring` curves played by the browser's own `element.animate`, not Motion's
+    `animate`, which costs 8 KB more: card tilt, draggable art, touch focus) on idle,
     only on pages with something to animate and never under reduced motion. Animation code goes in `fx.ts`
     or CSS, compositor-only (transform/opacity), and stops under `data-reduce-motion`.
   - **Smooth hover and scroll are rules, not luck** (perf traces in R17):

@@ -28,7 +28,7 @@ test('with storage blocked: no errors, and nav, menus, terminal and paint all wo
     await expect(page.locator('.nav-links a.active')).toHaveCount(1);
     if (isMobile) {
         await page.locator('.nav-toggle').click();
-        await expect(page.locator('.nav-links')).toHaveClass(/open/);
+        await expect(page.locator('.nav-links')).toBeVisible();
         await page.locator('.nav-toggle').click();
     }
     // The accessibility menu still switches a mode (for this page).
