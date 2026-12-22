@@ -100,7 +100,7 @@ const COMMANDS: Record<string, CommandDef> = {
     exit: { desc: 'Close the terminal', fn: cmdExit },
     close: { desc: 'Close the terminal (alias)', fn: cmdExit },
     theme: { desc: 'Colours: burner|mint|defcon|sunset|phosphor', fn: cmdTheme },
-    style: { desc: 'Heading letters: bubble|wildstyle', fn: cmdStyle },
+    style: { desc: 'Heading letters: bubble|wildstyle|plain', fn: cmdStyle },
     matrix: { desc: 'Trigger Matrix rain easter egg', fn: cmdMatrix },
     sudo: { desc: '???', fn: cmdSudo },
 };
@@ -631,7 +631,7 @@ function cmdTheme(args: string[], outputEl: HTMLElement, onDone?: () => void): v
     onDone?.();
 }
 
-/** Heading letter style (bubble | wildstyle): the same attribute and key as the accessibility menu. */
+/** Heading letter style (bubble | wildstyle | plain): the same attribute and key as the accessibility menu. */
 function cmdStyle(args: string[], outputEl: HTMLElement, onDone?: () => void): void {
     const s = args[0] ? findTitleStyle(args[0]) : undefined;
     const root = document.documentElement;
@@ -650,11 +650,11 @@ function cmdStyle(args: string[], outputEl: HTMLElement, onDone?: () => void): v
         streamLines(lines, 'dim', outputEl, onDone);
         return;
     }
-    if (s === 'wild') root.setAttribute('data-title-style', 'wild');
-    else root.removeAttribute('data-title-style');
+    if (s === DEFAULT_TITLE_STYLE) root.removeAttribute('data-title-style');
+    else root.setAttribute('data-title-style', s);
     const label = TITLE_STYLES.find((st) => st.id === s)!.label;
     appendLine(outputEl, `Headings now in ${label}.`, 'accent');
-    writeStore('local', TITLE_STYLE_KEY, s === 'wild' ? 'wild' : null);
+    writeStore('local', TITLE_STYLE_KEY, s === DEFAULT_TITLE_STYLE ? null : s);
     onDone?.();
 }
 

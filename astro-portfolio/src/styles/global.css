@@ -289,8 +289,9 @@
 .ansi-title__stack {
     display: none;
 }
-/* Both styles are in the page (R30); <html data-title-style> picks one, set before first paint by
-   BaseLayout from the accessibility menu / terminal choice. Bubble by default. A pinned set always shows. */
+/* Both art styles are in the page (R30); <html data-title-style> picks one, set before first paint by
+   BaseLayout from the accessibility menu / terminal choice. Bubble by default; `plain` shows neither
+   (Accessibility modes, below). A pinned set always shows. */
 .ansi-title__set[data-set='wild']:not(.ansi-title__set--pinned),
 html[data-title-style='wild'] .ansi-title__set[data-set='bubble']:not(.ansi-title__set--pinned) {
     display: none;
@@ -2881,6 +2882,8 @@ html:has(dialog.lightbox[open]) {
     width: min(22rem, calc(100vw - 2rem));
     max-height: calc(100dvh - var(--header-h) - 2rem);
     overflow-y: auto;
+    /* Clears the sticky foot when focus scrolls a control into view. */
+    scroll-padding-bottom: 5rem;
     margin: 0;
     padding: 1rem;
     color: var(--text-primary);
@@ -2952,8 +2955,20 @@ html[data-title-style='wild'] :is(.accessibility-preview__swatch, .accessibility
     width: auto;
 }
 .accessibility-preview__piece[data-piece='wild'],
-html[data-title-style='wild'] .accessibility-preview__piece[data-piece='bubble'] {
+.accessibility-preview__plain,
+html:is([data-title-style='wild'], [data-title-style='plain'])
+    .accessibility-preview__piece[data-piece='bubble'] {
     display: none;
+}
+html[data-title-style='plain'] .accessibility-preview__plain {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    line-height: 1;
+    color: var(--white);
+    text-shadow:
+        2px 2px 0 var(--title-x1),
+        4px 4px 0 var(--title-x2);
 }
 html[data-title-style='wild'] .accessibility-preview__piece[data-piece='wild'] {
     display: block;
@@ -2982,7 +2997,7 @@ html[data-title-style='wild'] .accessibility-preview__piece[data-piece='wild'] {
     gap: 0.4rem;
 }
 .accessibility-seg {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
 }
 .accessibility-themes {
     grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
@@ -3001,6 +3016,10 @@ html[data-title-style='wild'] .accessibility-preview__piece[data-piece='wild'] {
     border: 1px solid var(--border);
     border-radius: var(--radius);
     cursor: pointer;
+}
+.accessibility-seg__opt {
+    justify-content: center;
+    padding-inline: 0.3rem;
 }
 /* The radio covers its option: the whole tile is the target, keyboard arrows still work. */
 .accessibility-seg__opt input,
@@ -3123,6 +3142,16 @@ html[data-title-style='wild'] .accessibility-preview__piece[data-piece='wild'] {
     margin-top: 0.75rem;
     padding-top: 0.75rem;
     border-top: 1px solid var(--border);
+}
+/* Reset / Clear and Done stay in view at the foot of a long menu. */
+.accessibility-menu__foot,
+.paint-menu__foot:last-child {
+    position: sticky;
+    bottom: -1rem;
+    z-index: 2;
+    margin: 0.75rem -1rem -1rem;
+    padding: 0.75rem 1rem;
+    background: var(--bg-card);
 }
 .accessibility-menu__foot button,
 .paint-menu__foot button,
@@ -3342,6 +3371,8 @@ html[data-reduce-motion] :is(.paint-kit, .paint-menu, .paint-layer, .paint-captu
     width: min(21rem, calc(100vw - 32px));
     max-height: calc(100dvh - var(--header-h) - var(--paint-kit-h) - 3rem);
     overflow-y: auto;
+    /* Clears the sticky foot when focus scrolls a control into view. */
+    scroll-padding-bottom: 5rem;
     margin: 0;
     padding: 1rem;
     color: var(--text-primary);
@@ -3569,38 +3600,60 @@ html[data-reduce-motion] :is(.paint-kit, .paint-menu, .paint-layer, .paint-captu
 
 /* ---------- Accessibility modes (data-accessibility-* on <html>) ---------- */
 
-/* Plain headings: hide the art, show the real heading — still pixel type, still the burner
-   gradient and a two-step block extrusion, so the page keeps its look. */
-html[data-accessibility-plain] .ansi-title:not(.ansi-title--deco) > .ansi-title__set {
-    display: none !important;
+/* Plain headings (the third heading style, R114): the art hides and the real heading shows, in white
+   on the art's own two-step block shadow, over a bar in the bubble ramp. A tagline is smaller, in the
+   UI colour, with no bar. */
+html[data-title-style='plain'] .ansi-title__set:not(.ansi-title__set--pinned) {
+    display: none;
 }
-html[data-accessibility-plain] .ansi-title__text {
+html[data-title-style='plain'] .ansi-title__text {
     position: static;
     width: auto;
     height: auto;
-    margin: 0 0 0.5rem;
+    margin: 0.25rem 0 1.25rem;
     overflow: visible;
     clip: auto;
     white-space: normal;
     font-family: var(--font-display);
-    font-size: clamp(1.25rem, 4.5vw, 2.5rem);
-    line-height: 1.35;
-    text-transform: uppercase;
-    color: var(--title-top);
-    background: linear-gradient(180deg, var(--title-top) 15%, var(--title-bottom) 85%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    filter: drop-shadow(0.12em 0.12em 0 var(--title-x1))
-        drop-shadow(0.06em 0.06em 0 var(--title-x2));
-    overflow-wrap: anywhere;
+    font-size: clamp(1.6rem, 7.2vw, 3.5rem);
+    line-height: 1.25;
+    color: var(--white);
+    text-shadow:
+        0.06em 0.06em 0 var(--title-x1),
+        0.12em 0.12em 0 var(--title-x2);
+    text-wrap: balance;
+    overflow-wrap: break-word;
 }
-html[data-accessibility-plain] h2.ansi-title__text,
-html[data-accessibility-plain] h3.ansi-title__text {
-    font-size: clamp(1rem, 3.2vw, 1.75rem);
+html[data-title-style='plain'] h1.ansi-title__text::after {
+    content: '';
+    display: block;
+    width: min(100%, 6em);
+    height: 0.22em;
+    margin-top: 0.45em;
+    background: linear-gradient(90deg, var(--bubble-top), var(--bubble-bottom));
+    box-shadow: 0.06em 0.06em 0 var(--title-x2);
 }
-html[data-accessibility-plain] p.ansi-title__text {
-    font-size: clamp(0.85rem, 2.4vw, 1.25rem);
+html[data-title-style='plain'] p.ansi-title__text {
+    font-size: clamp(1rem, 3.4vw, 1.75rem);
+    color: var(--ui);
+    text-shadow: 0.08em 0.08em 0 var(--title-x2);
+}
+html[data-title-style='plain'] .hero-sub {
+    margin-top: 0.25rem;
+}
+html[data-title-style='plain'] .error-page h1::after {
+    margin-inline: auto;
+}
+/* With the readable font it's a sans face: heavier, tighter, larger, and no pixel shadow. */
+html[data-title-style='plain'][data-accessibility-font] .ansi-title__text {
+    font-size: clamp(2rem, 8vw, 4rem);
+    font-weight: 800;
+    line-height: 1.1;
+    text-shadow: none;
+}
+html[data-title-style='plain'][data-accessibility-font] p.ansi-title__text {
+    font-size: clamp(1.15rem, 3.6vw, 1.9rem);
+    font-weight: 600;
 }
 
 /* Readable font: the pixel faces become the platform's UI sans (art keeps its cells). */
@@ -3808,7 +3861,7 @@ html:active-view-transition-type(page)::view-transition-group(site-header) {
     cursor: grabbing;
 }
 html[data-reduce-motion] [data-drag],
-html[data-accessibility-plain] [data-drag]:has(.ansi-title__text) {
+html[data-title-style='plain'] [data-drag]:has(.ansi-title__text) {
     cursor: auto;
     touch-action: auto;
     user-select: auto;

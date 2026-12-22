@@ -11,31 +11,41 @@
 import {
     ACCESSIBILITY_KEY,
     DEFAULT_THEME,
+    DEFAULT_TITLE_STYLE,
     LEGACY_ACCESSIBILITY_KEY,
     THEME_KEY,
     THEMES,
+    TITLE_STYLES,
     TITLE_STYLE_KEY,
 } from '../data/themes';
 
 export function prePaintScript(): string {
     const ids = THEMES.map((t) => t.id).filter((id) => id !== DEFAULT_THEME);
-    for (const id of ids)
-        if (!/^[a-z-]+$/.test(id)) throw new Error(`theme id "${id}" isn't [a-z-]+`);
+    const styles = TITLE_STYLES.map((s) => s.id).filter((id) => id !== DEFAULT_TITLE_STYLE);
+    for (const id of [...ids, ...styles])
+        if (!/^[a-z-]+$/.test(id)) throw new Error(`theme or style id "${id}" isn't [a-z-]+`);
     const q = JSON.stringify;
     // One statement per line here, joined without whitespace for the page (it ships in every <head>).
-    // The accessibility lines move settings saved under the menu's old key (before R49) to the new one, once.
+    // The accessibility lines move settings saved under the menu's old key (before R49) to the new one, once,
+    // and turn the old "plain" switch into the Plain heading style (R114).
     return [
         'try {',
         '    var d = document.documentElement;',
         `    var t = localStorage.getItem(${q(THEME_KEY)});`,
         `    if (t && /^(${ids.join('|')})$/.test(t)) d.setAttribute('data-theme', t);`,
-        `    if (localStorage.getItem(${q(TITLE_STYLE_KEY)}) === 'wild') d.setAttribute('data-title-style', 'wild');`,
         `    var a = localStorage.getItem(${q(ACCESSIBILITY_KEY)});`,
         `    if (a === null && (a = localStorage.getItem(${q(LEGACY_ACCESSIBILITY_KEY)})) !== null) {`,
         `        localStorage.setItem(${q(ACCESSIBILITY_KEY)}, a);`,
         `        localStorage.removeItem(${q(LEGACY_ACCESSIBILITY_KEY)});`,
         '    }',
         "    a = JSON.parse(a || '{}');",
+        '    if (a.plain) {',
+        '        delete a.plain;',
+        `        localStorage.setItem(${q(ACCESSIBILITY_KEY)}, JSON.stringify(a));`,
+        `        localStorage.setItem(${q(TITLE_STYLE_KEY)}, 'plain');`,
+        '    }',
+        `    t = localStorage.getItem(${q(TITLE_STYLE_KEY)});`,
+        `    if (t && /^(${styles.join('|')})$/.test(t)) d.setAttribute('data-title-style', t);`,
         "    for (var k in a) if (a[k] && /^[a-z-]+$/.test(k)) d.setAttribute('data-accessibility-' + k, '');",
         "    if (a.motion || matchMedia('(prefers-reduced-motion: reduce)').matches)",
         "        d.setAttribute('data-reduce-motion', '');",

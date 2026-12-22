@@ -294,15 +294,15 @@ every job has a `timeout-minutes`; formatting is enforced by CI's `format:check`
 
   The terminal `theme` command switches them (persisted in `localStorage`). Never hard-code a palette colour
   or font in a component. Canvas code reads tokens once per theme change, not per frame.
-- **The accessibility menu is a contract.** The header popover sets `data-accessibility-<key>` on `<html>` (plain,
-  motion, font, large, contrast, wall), persisted in `localStorage` (`sl-accessibility`) and re-applied before first
+- **The accessibility menu is a contract.** The header popover sets `data-accessibility-<key>` on `<html>`
+  (motion, font, large, contrast, wall), persisted in `localStorage` (`sl-accessibility`) and re-applied before first
   paint.
   - `data-reduce-motion` is the single motion switch, set by the OS preference or the menu. JS checks that
     attribute, never `matchMedia` alone. Every new animation must stop under it.
-  - Every new art heading must keep its real heading (`AnsiTitle` does this) so **Plain headings** works.
+  - Every new art heading must keep its real heading (`AnsiTitle` does this) so the **Plain** heading style works.
   - `accessibility-menu.spec` checks each mode with axe.
   - It also holds **Heading style** and **Colours** (R30): radio groups that set `data-title-style`
-    (`wild`, or none for bubble) and `data-theme` on `<html>`, saved as `sl-title-style` / `sl-theme`,
+    (`wild`, `plain`, or none for bubble) and `data-theme` on `<html>`, saved as `sl-title-style` / `sl-theme`,
     shared with the terminal's `style` and `theme` (names in `src/data/themes.ts`). Titles carry both
     styles; never add a title that renders only one unless it is decorative (`style` pins it).
 - **Terminal UX:** `scrollTop = scrollHeight` goes inside `requestAnimationFrame`; use a `MutationObserver` for
