@@ -216,6 +216,26 @@ avatar stays bubble.
 - The accessibility menu's **Readable font** swaps `--font-display`/`--font-body` for the platform sans. Art keeps its
   cells.
 
+## Reading and controls (R120, user OK 2026-12-22)
+
+The house rules for everything that isn't art. `readability.spec` checks the first three in every theme.
+
+- **Text is never under 12px**, at any width, tags and captions included. Body copy is larger.
+- **Text is at least 4.5:1** against what's behind it. Placeholders, footers and "dim" text count; only `aria-hidden`
+  art is exempt. Never dim text with `opacity`: pick a text token that passes. (One exception: skills unrelated to the one
+  you're pointing at fade back until you let go.)
+- **Controls are at least 44 × 44px.** An icon-only control has an `aria-label` and, on wide screens, its word.
+- **One header colour.** The bar, the phone menu and the canvas share the page's navy, opaque. A page never tints it.
+- **Icons are pixel bitmaps** on a small grid (about 11 × 11), one colour, drawn in `src/lib/pixelIcons.ts`. No emoji
+  as an icon: they look different on every device. The tab icon is the same kind of drawing.
+- **Block shadow** marks something you can press, or a panel that floats: solid, down-right, no blur, in
+  `--title-x2`. 2–3px on controls, 4px on floating cards, 6–7px on large panels.
+- **Floating controls** (the paint kit, the zoom bar) keep to a corner, use icons alone on phones, and never cover a
+  focused control: a list that scrolls under a sticky foot gets `scroll-margin`.
+- **Pictures carry their caption in view,** under the picture, not only on hover or in `alt`.
+- **Two columns wrap in their own column.** In the terminal, `name<tab>text` makes such a row; never pad with spaces,
+  which break on a phone.
+
 ## Site-wide pieces (all build-time, zero JS)
 
 - **Wall** (`AnsiWall.astro`, `wallPixels`): a running-bond brick wall of `▓`/`░`/`▒` behind every page
@@ -258,8 +278,11 @@ avatar stays bubble.
 - **Headers** (`AnsiTitle.astro`, `piece.ts` → `bubble.ts` / `wild.ts`): bubble for the hero, its subheader, the
   page titles, the 404 and the "SL" avatar. Long titles stack into 2 (or up to `lines`) balanced lines by container query when one line
   would drop below a legible unit size; only the last line keeps the arrow.
-  With the accessibility menu's **Plain headings**, the art hides and its real heading shows instead: Press Start 2P,
-  the same burner gradient and a two-step block extrusion (`drop-shadow` in `--title-x1`/`--title-x2`).
+  **Plain** is the third heading style (R114, user pick 2026-12-22), one tap from Bubble and Wildstyle: the art
+  hides and its real heading shows. White Press Start 2P (never a gradient fill, which cost contrast), a two-step
+  block shadow in `--title-x1`/`--title-x2`, and under an `h1` a bar in the bubble ramp. A tagline is smaller, in
+  `--ui`, with no bar. With **Readable font** it turns into a heavier sans with no shadow. It must read at a glance
+  in every theme and at 320px.
 - **Wall pieces** (`wall.ts`, R32; user direction 2026-10-20 replacing R27's fixed spots): original leet
   pieces painted on the brick wall, **different on every visit**. Words: PWN, PWN3D, H4CK, CV3, LY0NS, SL,
   r00t, 0DAY, SUD0, 1337 (slashed `0`, lowercase `r`).
@@ -469,8 +492,16 @@ Sources (research, 2026-12-10): [Graffiti in New York City](https://en.wikipedia
   - Wider cards only lift.
   - All cards squash on press, and buttons squash too.
 - **Draggable art** (`[data-drag]`): the hero name, the 404 piece (mouse only) and the avatar (any pointer).
-  They stretch against a rubber band and snap home on a Motion spring. In plain-headings mode the title stays
+  They stretch against a rubber band and snap home on a Motion spring. In the Plain style the title stays
   put and selectable.
+- **Entrances (R117, R118):** once per page view, short, and only transform or opacity.
+  - Things in a set arrive one after another, about 90ms apart (`--i` sets the order): stat tiles and featured cards
+    stamp in, phone menu rows slide in.
+  - The job stripe is drawn by scrolling (a CSS scroll timeline), so it follows the reader and never runs ahead.
+  - On anything that also lifts or tilts, use the `translate` and `scale` properties and leave `transform` alone.
+  - Text that types itself out is in the page from the first paint and is only uncovered (R91), so nothing moves and
+    it reads without JavaScript.
+- **Photo viewer:** previous and next buttons, the arrow keys, and a sideways swipe do the same thing.
 
 ## Future (not built)
 

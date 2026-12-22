@@ -139,7 +139,8 @@ test('pages load fast on a throttled phone-class device (LCP, CLS, blocking time
     const slack = process.env.CI ? 2 : 1;
     for (const path of PAGES) {
         await page.goto(path, { waitUntil: 'load' });
-        await page.waitForTimeout(1000);
+        // The home page's intro types for ~4.5s; a line landing late must count (R91).
+        await page.waitForTimeout(path === '/' ? 6000 : 1000);
         const v = await page.evaluate(
             () =>
                 (window as unknown as { __vitals: { lcp: number; cls: number; tbt: number } })

@@ -723,3 +723,31 @@ test.describe('reduced motion', () => {
         await expect.poll(async () => (await viewOf(page)).x).toBe(v.x - 60);
     });
 });
+
+test('phones: the bar is one row, every button named and ≥ 44px, down to 320px (R119)', async ({
+    page,
+    isMobile,
+}) => {
+    test.skip(!isMobile, 'wide screens have room for the title and full labels');
+    for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.goto('/canvas/');
+        const bar = page.locator('.canvas__bar');
+        expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(62);
+        for (const name of [
+            /^Spot: Brick wall/,
+            'Undo',
+            'Paint',
+            'Export PNG',
+            'Leave the canvas',
+        ]) {
+            const el = bar.getByRole(name === 'Leave the canvas' ? 'link' : 'button', { name });
+            const box = (await el.boundingBox())!;
+            expect(
+                Math.round(Math.min(box.width, box.height)),
+                `${name} ${width}`,
+            ).toBeGreaterThanOrEqual(44);
+            expect(box.x + box.width, `${name} ${width}`).toBeLessThanOrEqual(width);
+        }
+    }
+});

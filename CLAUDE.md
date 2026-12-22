@@ -33,9 +33,9 @@ hand-offs. The board and PRs are the coordination layer.
   passed, with no bypass. CI skips PRs that touch neither `astro-portfolio/` nor workflows, so for one of those
   run `gh workflow run ci.yml --ref <head-branch>` to put the check on its head commit.
 - `dev`: integration. Default base for normal work.
-- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **Open now:** `epic/polish-v2`
-  (R109–R120: site audit, readability, layout and motion). The last one, `epic/canvas` (R92–R108), merged into `dev`
-  in #129. While an epic exists, work-item branches are cut from
+- `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **Open now:** none.
+  The last one, `epic/polish-v2` (R109–R122 and R91: site audit, readability, layout and motion), merged into `dev`.
+  While an epic exists, work-item branches are cut from
   it and PR into it. When the epic is done, it PRs into `dev` as one grouped PR (that's where the user signs off),
   and the branch is deleted after merge. With no epic open, items branch from and PR into `dev`.
 - Archive and media branches are never merged: `archive/old-html` (the pre-Astro site), `pr-media` (PR screenshots).
@@ -141,7 +141,8 @@ pnpm preview        # serve dist/
   overlaps), `terminal` (incl. window drips), `scroll` (progress strip, touch scrubber drag), `drips` (incl. touch
   focus), `urls` (clean directory URLs, nested 404), `wall` (pieces never over content, spray once), `motion`
   (tilt, draggable art), `accessibility-menu`, `headings` (style/colour switching, both styles fit and pass axe),
-  `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
+  `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `readability` (all text ≥ 12px and ≥ 4.5:1 in every theme, menus and terminal included; 44px controls),
+  `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
   `resilience` (storage blocked: no errors, nav, menus, terminal and paint still work),
   `canvas` (open from the menu, paint, kept per spot across reloads, a new colour covering the old and undo leaving
   nothing behind, build-up shades, spot/wear/variant, theme and reduced motion
@@ -237,6 +238,11 @@ pnpm preview        # serve dist/
   into a pool (`wallPool.ts` → `/art/wall-pieces.json`), then `src/scripts/wall.ts` picks, colours and
   places them on idle, only in free wall. Never run the renderer in the browser (long tasks on phones).
   `wall.spec` fails if one overlaps any visible text or control, at any size.
+- **The home terminal's intro (R91)** is static HTML from `src/data/hero.ts` (lines and pace). `.is-intro` covers each
+  line until its turn (CSS only, so it's the largest text from first paint and never shifts), and `site.ts` drops
+  the class at the end and shows the input. Terminal rows written as `name\ttext` lay out as two columns.
+- **Pixel icons** (contact links, tab icon) are bitmaps in `src/lib/pixelIcons.ts`, drawn as SVG by
+  `PixelIcon.astro` and `src/pages/favicon.svg.ts`. Add an icon there; don't use emoji.
 - **SEO and AI search** come from data, so they can't drift:
   - `src/data/site.ts` (`SITE`, `ROUTES`) drives canonical URLs and Open Graph/Twitter tags in `BaseLayout`
     (every page passes `kind`), plus JSON-LD (`src/lib/seo.ts`: WebSite + Person + a page type).
@@ -294,15 +300,15 @@ every job has a `timeout-minutes`; formatting is enforced by CI's `format:check`
 
   The terminal `theme` command switches them (persisted in `localStorage`). Never hard-code a palette colour
   or font in a component. Canvas code reads tokens once per theme change, not per frame.
-- **The accessibility menu is a contract.** The header popover sets `data-accessibility-<key>` on `<html>` (plain,
-  motion, font, large, contrast, wall), persisted in `localStorage` (`sl-accessibility`) and re-applied before first
+- **The accessibility menu is a contract.** The header popover sets `data-accessibility-<key>` on `<html>`
+  (motion, font, large, contrast, wall), persisted in `localStorage` (`sl-accessibility`) and re-applied before first
   paint.
   - `data-reduce-motion` is the single motion switch, set by the OS preference or the menu. JS checks that
     attribute, never `matchMedia` alone. Every new animation must stop under it.
-  - Every new art heading must keep its real heading (`AnsiTitle` does this) so **Plain headings** works.
+  - Every new art heading must keep its real heading (`AnsiTitle` does this) so the **Plain** heading style works.
   - `accessibility-menu.spec` checks each mode with axe.
   - It also holds **Heading style** and **Colours** (R30): radio groups that set `data-title-style`
-    (`wild`, or none for bubble) and `data-theme` on `<html>`, saved as `sl-title-style` / `sl-theme`,
+    (`wild`, `plain`, or none for bubble) and `data-theme` on `<html>`, saved as `sl-title-style` / `sl-theme`,
     shared with the terminal's `style` and `theme` (names in `src/data/themes.ts`). Titles carry both
     styles; never add a title that renders only one unless it is decorative (`style` pins it).
 - **Terminal UX:** `scrollTop = scrollHeight` goes inside `requestAnimationFrame`; use a `MutationObserver` for

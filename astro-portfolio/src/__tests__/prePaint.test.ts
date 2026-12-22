@@ -44,7 +44,8 @@ describe('pre-paint script (src/lib/prePaint.ts)', () => {
     });
 
     test('heading style, accessibility switches and reduced motion', () => {
-        expect(run({ 'sl-title-style': 'wild' }).attrs).toEqual({ 'data-title-style': 'wild' });
+        for (const style of ['wild', 'plain'])
+            expect(run({ 'sl-title-style': style }).attrs).toEqual({ 'data-title-style': style });
         expect(run({ 'sl-accessibility': '{"motion":true,"large":true}' }).attrs).toEqual({
             'data-accessibility-motion': '',
             'data-accessibility-large': '',
@@ -54,10 +55,25 @@ describe('pre-paint script (src/lib/prePaint.ts)', () => {
     });
 
     test('moves settings from the old key once', () => {
-        const { attrs, store } = run({ 'sl-a11y': '{"plain":true}' });
-        expect(attrs).toEqual({ 'data-accessibility-plain': '' });
-        expect(store.get('sl-accessibility')).toBe('{"plain":true}');
+        const { attrs, store } = run({ 'sl-a11y': '{"wall":true}' });
+        expect(attrs).toEqual({ 'data-accessibility-wall': '' });
+        expect(store.get('sl-accessibility')).toBe('{"wall":true}');
         expect(store.has('sl-a11y')).toBe(false);
+    });
+
+    test('turns the old "plain" switch into the Plain heading style, once (R114)', () => {
+        for (const key of ['sl-a11y', 'sl-accessibility']) {
+            const { attrs, store } = run({
+                [key]: '{"plain":true,"large":true}',
+                'sl-title-style': 'wild',
+            });
+            expect(attrs, key).toEqual({
+                'data-title-style': 'plain',
+                'data-accessibility-large': '',
+            });
+            expect(store.get('sl-accessibility'), key).toBe('{"large":true}');
+            expect(store.get('sl-title-style'), key).toBe('plain');
+        }
     });
 
     test('blocked storage or bad JSON leaves the defaults without throwing', () => {

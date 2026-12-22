@@ -29,7 +29,7 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
 - A security policy: [`SECURITY.md`](SECURITY.md) and an RFC 9116 `/.well-known/security.txt`, both pointing at GitHub's private vulnerability reporting
 - A security and performance audit against the OWASP Top 10:2025, with live checks: [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md)
 - A Content-Security-Policy on every page (a meta tag with a hash for each inline script and style, added at build time), so injected scripts don't run
-- An **accessibility menu** in the header (plain headings, reduce motion, readable font, larger text, high contrast, hide texture), applied before first paint
+- An **accessibility menu** in the header (heading style: bubble, wildstyle or plain; colours; reduce motion, readable font, larger text, high contrast, hide texture), applied before first paint
 - Tests: **Vitest** (data integrity, generators) and **Playwright** (desktop, laptop, mobile)
 
 ## Pages
@@ -48,7 +48,7 @@ Stephen Lyons' cybersecurity portfolio: a working in-browser terminal painted on
 Press **Ctrl+K** / **⌘K** (or the `>_` button) on any page; the homepage hero terminal is live too.
 
 `help` · `whoami` · `ls pages` · `cd <page>` · `skills` · `projects` · `experience` · `education` · `contact` ·
-`theme <burner|mint|defcon|sunset|phosphor>` · `style <bubble|wildstyle>` · `matrix` · `clear` · `exit` · and `sudo`, if you must. Tab completes and
+`theme <burner|mint|defcon|sunset|phosphor>` · `style <bubble|wildstyle|plain>` · `matrix` · `clear` · `exit` · and `sudo`, if you must. Tab completes and
 ↑/↓ walks history.
 
 ## Spray paint

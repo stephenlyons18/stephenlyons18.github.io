@@ -9,7 +9,7 @@ test.beforeEach(async ({ context }) => {
     await context.addInitScript(() => sessionStorage.setItem('sl-booted', '1'));
 });
 
-const KEYS = ['plain', 'motion', 'font', 'large', 'contrast', 'wall'] as const;
+const KEYS = ['motion', 'font', 'large', 'contrast', 'wall'] as const;
 const menu = (page: Page) => page.locator('#accessibility-menu');
 const sw = (page: Page, key: string) =>
     page.locator(`#accessibility-menu input[data-accessibility="${key}"]`);
@@ -54,9 +54,9 @@ test('menu is keyboard operable: Space toggles, Escape closes and returns focus'
     await page.locator('.accessibility-btn').focus();
     await page.keyboard.press('Enter');
     await expect(menu(page)).toBeVisible();
-    await sw(page, 'plain').focus();
+    await sw(page, 'large').focus();
     await page.keyboard.press('Space');
-    await expect(page.locator('html')).toHaveAttribute('data-accessibility-plain', '');
+    await expect(page.locator('html')).toHaveAttribute('data-accessibility-large', '');
     await page.keyboard.press('Escape');
     await expect(menu(page)).toBeHidden();
     await expect(page.locator('.accessibility-btn')).toBeFocused();
@@ -72,23 +72,23 @@ test('settings saved under the old key carry over, once, before first paint (R49
         localStorage.setItem('sl-a11y', '{"plain":true,"wall":true}');
     });
     await page.goto('/');
-    await expect(page.locator('html')).toHaveAttribute('data-accessibility-plain', '');
+    await expect(page.locator('html')).toHaveAttribute('data-title-style', 'plain');
     await expect(page.locator('html')).toHaveAttribute('data-accessibility-wall', '');
     expect(
         await page.evaluate(() => [
             localStorage.getItem('sl-accessibility'),
             localStorage.getItem('sl-a11y'),
         ]),
-    ).toEqual(['{"plain":true,"wall":true}', null]);
+    ).toEqual(['{"wall":true}', null]);
     // The new key wins from now on.
     await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('data-accessibility-plain', '');
+    await expect(page.locator('html')).toHaveAttribute('data-title-style', 'plain');
 });
 
 test('plain headings: art hidden, a real visible heading in its place, no overflow', async ({
     page,
 }) => {
-    await page.addInitScript(() => localStorage.setItem('sl-accessibility', '{"plain":true}'));
+    await page.addInitScript(() => localStorage.setItem('sl-title-style', 'plain'));
     for (const path of ART_PAGES) {
         await page.goto(path);
         const title = page.locator('.ansi-title:not(.ansi-title--deco)').first();
@@ -103,14 +103,61 @@ test('plain headings: art hidden, a real visible heading in its place, no overfl
     }
 });
 
+test('plain headings: big clear text in every theme, down to 320px and with every font', async ({
+    page,
+    isMobile,
+}) => {
+    await page.addInitScript(() => localStorage.setItem('sl-title-style', 'plain'));
+    if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
+    for (const font of [false, true])
+        for (const path of ART_PAGES) {
+            await page.goto(path);
+            await page.evaluate(
+                (on) => document.documentElement.toggleAttribute('data-accessibility-font', on),
+                font,
+            );
+            const h1 = page.locator('h1.ansi-title__text');
+            const look = await h1.evaluate((el) => {
+                const s = getComputedStyle(el);
+                const box = el.getBoundingClientRect();
+                return {
+                    size: parseFloat(s.fontSize),
+                    fill: s.webkitTextFillColor,
+                    clipped: el.scrollWidth - el.clientWidth,
+                    right: box.right - innerWidth,
+                };
+            });
+            expect(look.size, path).toBeGreaterThanOrEqual(isMobile ? 25 : 40);
+            expect(look.fill, path).toBe('rgb(238, 246, 255)');
+            expect(look.clipped, path).toBeLessThanOrEqual(0);
+            expect(look.right, path).toBeLessThanOrEqual(0);
+        }
+});
+
+test('the foot of the menu stays in view, and never hides a focused switch', async ({ page }) => {
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 560 });
+    await page.goto('/');
+    await openMenu(page);
+    const foot = page.locator('.accessibility-menu__foot');
+    const box = (await menu(page).boundingBox())!;
+    const at = (await foot.boundingBox())!;
+    expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height + 1);
+    for (const key of KEYS) {
+        await sw(page, key).focus();
+        const row = (await sw(page, key).locator('xpath=ancestor::label').boundingBox())!;
+        expect(row.y + row.height, key).toBeLessThanOrEqual((await foot.boundingBox())!.y + 1);
+    }
+});
+
 test('every mode at once still passes axe (WCAG 2.2 AA) on every page', async ({ page }) => {
     test.setTimeout(60_000);
-    await page.addInitScript(() =>
+    await page.addInitScript(() => {
+        localStorage.setItem('sl-title-style', 'plain');
         localStorage.setItem(
             'sl-accessibility',
-            JSON.stringify({ plain: true, motion: true, large: true, contrast: true, wall: true }),
-        ),
-    );
+            JSON.stringify({ motion: true, large: true, contrast: true, wall: true }),
+        );
+    });
     for (const path of PAGES) {
         await page.goto(path);
         await page.waitForLoadState('networkidle');

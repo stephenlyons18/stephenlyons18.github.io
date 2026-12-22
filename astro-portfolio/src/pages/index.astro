@@ -3,7 +3,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import AnsiTitle from '../components/AnsiTitle.astro';
 import AnsiDivider from '../components/AnsiDivider.astro';
 import AnsiDrips from '../components/AnsiDrips.astro';
+import { HERO_LINES, HERO_PROMPT, heroSchedule } from '../data/hero';
 import { featuredProjects } from '../data/projects';
+
+const intro = heroSchedule();
 ---
 
 <BaseLayout
@@ -49,11 +52,9 @@ import { featuredProjects } from '../data/projects';
                         Get In Touch
                     </a>
                 </div>
-                <div
-                    class="hero-terminal reveal"
-                    role="img"
-                    aria-label="Animated terminal introduction"
-                >
+                {/* .is-intro covers the lines until their turn (global.css); site.ts drops it at the
+                     end and shows the input. */}
+                <div class="hero-terminal is-intro reveal" data-hero-terminal>
                     <div class="hero-terminal__bar">
                         <span class="hero-terminal__dot hero-terminal__dot--red"></span>
                         <span class="hero-terminal__dot hero-terminal__dot--yellow"></span>
@@ -66,7 +67,45 @@ import { featuredProjects } from '../data/projects';
                         tabindex="0"
                         role="group"
                         aria-label="Terminal output"
-                    ></div>
+                    >
+                        {HERO_LINES.map((l, i) => (
+                            <div
+                                class:list={[
+                                    'hero-line',
+                                    !l.typed && 'hero-output',
+                                    l.gap && 'hero-line--gap',
+                                ]}
+                                style={`--at:${intro[i]!.at}ms`}
+                            >
+                                {l.typed ? (
+                                    <>
+                                        <span class="hero-prompt">{HERO_PROMPT}</span>{' '}
+                                        <span
+                                            class="hero-command hero-typed"
+                                            style={`--n:${l.text.length};--type:${intro[i]!.type}ms`}
+                                        >
+                                            {l.text}
+                                        </span>
+                                    </>
+                                ) : (
+                                    l.text
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                    <div class="hero-terminal__input-row">
+                        <span class="hero-prompt">{HERO_PROMPT}</span>
+                        <input
+                            class="hero-terminal__input"
+                            type="text"
+                            autocomplete="off"
+                            autocorrect="off"
+                            autocapitalize="off"
+                            spellcheck="false"
+                            aria-label="Terminal input"
+                            placeholder="type a command…"
+                        />
+                    </div>
                 </div>
             </div>
         </div>
@@ -82,7 +121,7 @@ import { featuredProjects } from '../data/projects';
 
             <div class="featured-grid">
                 {featuredProjects.map((p, i) => (
-                    <a href={`/projects#${p.id}`} class="card-link">
+                    <a href={`/projects#${p.id}`} class="card-link" style={`--i:${i}`}>
                         <article class="card reveal">
                             <span class="card__tag">{p.featuredTag ?? p.tag}</span>
                             <h3 class="card__title glitch">{p.featuredTitle ?? p.title}</h3>
@@ -214,49 +253,19 @@ import { featuredProjects } from '../data/projects';
             </div>
 
             <AnsiDivider seed={6} />
-            <div
-                class="stats-row reveal"
-                style="display: flex; justify-content: center; align-items: center; gap: 2rem; flex-wrap: wrap; text-align: center;"
-            >
-                <div class="stat">
-                    <div class="stat__number">3+</div>
-                    <div class="stat__label">Years in Cybersecurity</div>
-                </div>
-                <div class="stat">
-                    <div class="stat__number">5+</div>
-                    <div class="stat__label">Professional Roles</div>
-                </div>
-                <div class="stat">
-                    <div class="stat__number">10+</div>
-                    <div class="stat__label">Security Tools Managed</div>
-                </div>
-                <div class="stat">
-                    <div class="stat__number">B.S.</div>
-                    <div class="stat__label">Computer Science, CSULB</div>
-                </div>
+            <div class="stats-row reveal">
+                {[
+                    ['3+', 'Years in Cybersecurity'],
+                    ['5+', 'Professional Roles'],
+                    ['10+', 'Security Tools Managed'],
+                    ['B.S.', 'Computer Science, CSULB'],
+                ].map(([number, label], i) => (
+                    <div class="stat" style={`--i:${i}`}>
+                        <div class="stat__number">{number}</div>
+                        <div class="stat__label">{label}</div>
+                    </div>
+                ))}
             </div>
-            <style>
-                .stats-row {
-                    display: flex;
-                    justify-content: center;
-                    align-items: center;
-                    gap: 2rem;
-                    flex-wrap: wrap;
-                    text-align: center;
-                }
-                .stat {
-                    min-width: 120px;
-                }
-                @media (max-width: 600px) {
-                    .stats-row {
-                        flex-direction: column;
-                        gap: 1.25rem;
-                    }
-                    .stat {
-                        min-width: 0;
-                    }
-                }
-            </style>
         </div>
     </section>
 
@@ -264,7 +273,9 @@ import { featuredProjects } from '../data/projects';
     <section class="section" aria-label="Call to action">
         <div class="container" style="text-align:center;">
             <div class="reveal">
-                <span class="section-label">Let's Connect</span>
+                <span class="section-label" style="justify-content:center;">
+                    Let's Connect
+                </span>
                 <h2 class="section-title">Interested in Working Together?</h2>
                 <p style="color:var(--text-secondary);max-width:500px;margin:0 auto 2rem;font-size:0.95rem;">
                     I'm always open to discussing cybersecurity challenges, DevSecOps best
