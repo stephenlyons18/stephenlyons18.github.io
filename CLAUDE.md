@@ -141,7 +141,8 @@ pnpm preview        # serve dist/
   overlaps), `terminal` (incl. window drips), `scroll` (progress strip, touch scrubber drag), `drips` (incl. touch
   focus), `urls` (clean directory URLs, nested 404), `wall` (pieces never over content, spray once), `motion`
   (tilt, draggable art), `accessibility-menu`, `headings` (style/colour switching, both styles fit and pass axe),
-  `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
+  `seo`, `gallery`, `paint` (paint mode, fade, drips, Shift + wheel, kept paint, touch), `readability` (all text ≥ 12px and ≥ 4.5:1 in every theme, menus and terminal included; 44px controls),
+  `ux` (axe WCAG 2.2 AA, nav, mobile menu, keyboard, reduced motion, no idle rAF),
   `resilience` (storage blocked: no errors, nav, menus, terminal and paint still work),
   `canvas` (open from the menu, paint, kept per spot across reloads, a new colour covering the old and undo leaving
   nothing behind, build-up shades, spot/wear/variant, theme and reduced motion

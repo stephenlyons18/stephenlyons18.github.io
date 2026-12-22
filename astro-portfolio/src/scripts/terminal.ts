@@ -117,9 +117,16 @@ function scrollEl(el: HTMLElement): void {
     el.scrollTop = el.scrollHeight;
 }
 
-function appendLine(outputEl: HTMLElement, text: string, cls?: string): void {
+/** An empty line. The banner's (a-f0…a-f7) are art, so screen readers skip them. */
+function newLine(cls: string): HTMLDivElement {
     const div = document.createElement('div');
-    div.className = lineClass(cls ?? '');
+    div.className = lineClass(cls);
+    if (cls.startsWith('a-f')) div.ariaHidden = 'true';
+    return div;
+}
+
+function appendLine(outputEl: HTMLElement, text: string, cls?: string): void {
+    const div = newLine(cls ?? '');
     div.textContent = text;
     outputEl.appendChild(div);
     scrollEl(outputEl);
@@ -167,8 +174,7 @@ function streamLines(
         const text = lines[i]!;
         i++;
         if (text.length <= CHAR_LIMIT) {
-            const div = document.createElement('div');
-            div.className = lineClass(clsAt(i - 1));
+            const div = newLine(clsAt(i - 1));
             outputEl.appendChild(div);
             let c = 0;
             function nextChar(): void {
