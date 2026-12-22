@@ -186,7 +186,8 @@ pnpm preview        # serve dist/
     Zoom and pan (R100; the plain wheel zooms since R104) are one transform on `.canvas__view` (maths in `src/lib/canvas/view.ts`), which holds
     the spot and the paint: paint.ts maps the pointer back through `BoardOpts.view()` and measures the
     layout box (`offsetWidth`), so cells never change with the zoom. Spots are drawn by `src/lib/canvas/` (below).
-  - It loads `fx.js` (Motion's `motion/mini` + `spring`: card tilt, draggable art, touch focus) on idle,
+  - It loads `fx.js` (Motion's `spring` curves played by the browser's own `element.animate`, not Motion's
+    `animate`, which costs 8 KB more: card tilt, draggable art, touch focus) on idle,
     only on pages with something to animate and never under reduced motion. Animation code goes in `fx.ts`
     or CSS, compositor-only (transform/opacity), and stops under `data-reduce-motion`.
   - **Smooth hover and scroll are rules, not luck** (perf traces in R17):

@@ -1,7 +1,7 @@
 /* ============================================================
-   fx.ts: interactive motion, lazy-loaded by site.ts only when motion is allowed. Built on
-   Motion's mini animate (WAAPI, so it runs on the compositor with no rAF loop) plus its spring
-   generator. ~5 KB gzipped.
+   fx.ts: interactive motion, lazy-loaded by site.ts only when motion is allowed. Motion's spring
+   generator makes the curves and the browser plays them (element.animate, so they run on the
+   compositor with no rAF loop). Motion's own animate() wraps the same API for another 8 KB (R111).
 
    - Drips (AnsiDrips.astro) are pure CSS: on hover/focus a strip's runs slide out as a few
      compositor layers (global.css .drip-run). Here: divider drips below the fold are tucked into
@@ -11,20 +11,33 @@
    - [data-drag] art can be grabbed and flung; it snaps home on a Motion spring.
    Everything stops the moment reduced motion turns on.
    ============================================================ */
-import { animate } from 'motion/mini';
 import { spring } from 'motion';
-
-type Controls = ReturnType<typeof animate>;
 
 const root = document.documentElement;
 const calm = () => root.hasAttribute('data-reduce-motion');
-const running = new Set<Controls>();
+const running = new Set<Animation>();
 let stopped = false;
 
-function track(c: Controls): Controls {
-    running.add(c);
-    c.then(() => running.delete(c));
-    return c;
+/** A spring as WAAPI timing, sampled every 10ms like Motion's own animate (printing it samples every 30). */
+function springTiming(stiffness: number, damping: number, mass: number): KeyframeAnimationOptions {
+    const curve = spring({ stiffness, damping, mass, keyframes: [0, 1] });
+    const points: number[] = [];
+    let at;
+    do points.push((at = curve.next(points.length * 10)).value);
+    while (!at.done && points.length < 500);
+    const easing = `linear(${points.map((v) => +v.toFixed(4))})`;
+    return {
+        duration: (points.length - 1) * 10,
+        // Browsers without linear() still glide home.
+        easing: CSS.supports('animation-timing-function', easing) ? easing : 'ease-out',
+    };
+}
+
+function play(el: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions): Animation {
+    const a = el.animate(frames, timing);
+    running.add(a);
+    a.onfinish = a.oncancel = () => running.delete(a);
+    return a;
 }
 
 // ── Drips ────────────────────────────────────────────────────────────────────
@@ -125,12 +138,13 @@ function initCards() {
 
 // ── Draggable art: grab, stretch against a rubber band, let go to snap home ──
 function initDrag() {
+    const home = springTiming(380, 11, 0.9);
     for (const el of document.querySelectorAll<HTMLElement>('[data-drag]')) {
         // data-drag="fine": mouse/pen only, so touch scrolling over big art is never hijacked.
         const fineOnly = el.dataset['drag'] === 'fine';
         if (fineOnly) el.style.touchAction = 'auto';
         let grab: { x: number; y: number; id: number } | null = null;
-        let back: Controls | null = null;
+        let back: Animation | null = null;
         const band = (d: number) => Math.sign(d) * 140 * (1 - 1 / (Math.abs(d) / 260 + 1));
         el.addEventListener('pointerdown', (e) => {
             if (stopped || (fineOnly && e.pointerType === 'touch') || e.button > 0) return;
@@ -140,7 +154,7 @@ function initDrag() {
                 el.querySelector('.ansi-title__text')
             )
                 return;
-            back?.stop();
+            back?.cancel();
             grab = { x: e.clientX, y: e.clientY, id: e.pointerId };
             el.setPointerCapture(e.pointerId);
             el.classList.add('is-dragging');
@@ -158,12 +172,10 @@ function initDrag() {
             el.classList.remove('is-dragging');
             const from = el.style.transform || 'none';
             el.style.transform = '';
-            back = track(
-                animate(
-                    el,
-                    { transform: [from, 'translate(0px, 0px) rotate(0deg)'] },
-                    { type: spring, stiffness: 380, damping: 11, mass: 0.9 },
-                ),
+            back = play(
+                el,
+                [{ transform: from }, { transform: 'translate(0px, 0px) rotate(0deg)' }],
+                home,
             );
         };
         el.addEventListener('pointerup', drop);
@@ -185,8 +197,7 @@ function start() {
             return;
         }
         stopped = true;
-        for (const c of running) c.stop();
-        running.clear();
+        for (const a of running) a.cancel();
         for (const card of document.querySelectorAll<HTMLElement>('.card')) {
             card.classList.remove('is-live', 'is-settling');
             card.style.removeProperty('--press');
