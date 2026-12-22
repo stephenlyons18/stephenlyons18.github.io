@@ -1,0 +1,19 @@
+---
+/** A pixel icon (src/lib/pixelIcons.ts) in the text colour. Decorative: the words beside it name it. */
+import { bitmapPath, PIXEL_ICONS, type PixelIconName } from '../lib/pixelIcons';
+
+interface Props {
+    name: PixelIconName;
+}
+const rows = PIXEL_ICONS[Astro.props.name];
+---
+
+<svg
+    viewBox={`0 0 11 ${rows.length}`}
+    width="22"
+    height={rows.length * 2}
+    aria-hidden="true"
+    shape-rendering="crispEdges"
+>
+    <path fill="currentColor" d={bitmapPath(rows)}></path>
+</svg>
