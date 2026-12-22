@@ -18,6 +18,15 @@ for (const path of PAGES) {
         await page.goto(path);
         await page.waitForLoadState('networkidle');
         await expect(page.locator('h1').first()).toBeAttached();
+        // Down the whole page, so what loads on scroll (the skill graph) has to load cleanly too.
+        await page.evaluate(async () => {
+            for (let y = 0; y < document.documentElement.scrollHeight; y += 400) {
+                scrollTo({ top: y, behavior: 'instant' });
+                await new Promise((r) => setTimeout(r, 50));
+            }
+        });
+        await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
+        await page.waitForLoadState('networkidle');
 
         // Nothing may push the page sideways at any viewport.
         const overflow = await page.evaluate(

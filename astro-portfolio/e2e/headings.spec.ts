@@ -107,6 +107,20 @@ test('the menu switches style and colours at once, previews, and both persist', 
     await expect(html(page)).not.toHaveAttribute('data-theme', /.+/);
 });
 
+test('Plain is the third style: one tap in the menu, saved, no art left', async ({ page }) => {
+    await page.goto('/about/');
+    await openMenu(page);
+    await option(page, 'Plain').click();
+    await expect(html(page)).toHaveAttribute('data-title-style', 'plain');
+    expect(await visibleStyles(page)).toEqual([]);
+    await expect(page.locator('.accessibility-preview__plain')).toBeVisible();
+    await expect(page.locator('[data-accessibility-preview-name]')).toHaveText('Burner · Plain');
+    await page.goto('/projects/');
+    await expect(page.locator('h1.ansi-title__text')).toHaveText('Projects');
+    expect((await page.locator('h1.ansi-title__text').boundingBox())!.height).toBeGreaterThan(24);
+    expect(await visibleStyles(page)).toEqual([]);
+});
+
 test('the terminal sets the same choices, and the menu follows', async ({ page }) => {
     await page.goto('/');
     await page.locator('.nav-terminal-btn').click();

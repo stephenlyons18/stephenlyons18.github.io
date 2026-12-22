@@ -38,7 +38,8 @@ export function findTheme(name: string): Theme | undefined {
     return THEMES.find((t) => t.id === n || t.label.toLowerCase() === n || t.aliases.includes(n));
 }
 
-export type TitleStyle = 'bubble' | 'wild';
+/** `plain` hides the art and shows the real headings: readable, selectable text (R114). */
+export type TitleStyle = 'bubble' | 'wild' | 'plain';
 export const TITLE_STYLES: { id: TitleStyle; label: string; desc: string; aliases: string[] }[] = [
     { id: 'bubble', label: 'Bubble', desc: 'pixel bubble letters', aliases: [] },
     {
@@ -46,6 +47,12 @@ export const TITLE_STYLES: { id: TitleStyle; label: string; desc: string; aliase
         label: 'Wildstyle',
         desc: 'interlocking burner letters, splits and arrows',
         aliases: ['wildstyle', 'burner'],
+    },
+    {
+        id: 'plain',
+        label: 'Plain',
+        desc: 'clean text with a block shadow, no art',
+        aliases: ['text'],
     },
 ];
 export const DEFAULT_TITLE_STYLE: TitleStyle = 'bubble';

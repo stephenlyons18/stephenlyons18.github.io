@@ -97,10 +97,10 @@ Measured live on a mid-range phone profile (4× CPU slowdown, 1.6 Mbps, 150 ms r
 | `/contact/` | 0.66 s | 0.019 | 0 ms | 95 KB |
 
 Layout shift and blocking time are well inside "good" everywhere, and so is LCP on three pages. On the home
-page, the largest element is the hero terminal's output, which types itself out. LCP is recorded when its last
-line lands, though the page's text has been on screen since about 0.7 s. Making that measure "good" means
-changing how the hero types, so it's recorded here as a known trade-off, not changed. The options are on the
-board as R91, waiting for a decision.
+page, the largest element was the hero terminal's output, which typed itself out, so LCP was recorded when its
+last line landed. **Fixed afterwards in R91:** the finished text is in the page from the first paint and is
+uncovered as if typed, on the same schedule. LCP is now about 0.65 s and layout shift 0 (measured locally with the
+same throttling), and the text reads without JavaScript.
 
 Budgets for bytes per page, LCP, CLS and blocking time run in CI (`e2e/budget.json`). No budget was raised in
 this audit. R86, R87 and R89 each won back the bytes their fixes cost.

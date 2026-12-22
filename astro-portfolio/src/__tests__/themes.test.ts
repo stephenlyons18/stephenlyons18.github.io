@@ -36,10 +36,11 @@ describe('themes (src/data/themes.ts)', () => {
         for (const t of THEMES) expect(styleNames).not.toContain(t.label.toLowerCase());
     });
 
-    test('heading styles: bubble and wild, wildstyle as an alias', () => {
-        expect(TITLE_STYLES.map((s) => s.id)).toEqual(['bubble', 'wild']);
+    test('heading styles: bubble, wild and plain, with their aliases', () => {
+        expect(TITLE_STYLES.map((s) => s.id)).toEqual(['bubble', 'wild', 'plain']);
         expect(findTitleStyle('Wildstyle')).toBe('wild');
         expect(findTitleStyle('bubble')).toBe('bubble');
+        expect(findTitleStyle('Plain')).toBe('plain');
         expect(findTitleStyle('x')).toBeUndefined();
     });
 });

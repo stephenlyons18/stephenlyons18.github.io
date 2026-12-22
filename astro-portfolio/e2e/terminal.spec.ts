@@ -64,6 +64,57 @@ test('every [data-open-terminal] button works (the 404 page has two)', async ({ 
     }
 });
 
+test('the window has a real close button, ≥ 44px, and the dots are decoration (R119)', async ({
+    page,
+}) => {
+    await page.goto('/about/');
+    await page.locator('.nav-terminal-btn').click();
+    await expect(page.locator(overlay)).toHaveClass(/active/);
+    await page.waitForTimeout(400);
+    const close = page.getByRole('button', { name: 'Close terminal' });
+    await expect(close).toHaveCount(1);
+    const box = (await close.boundingBox())!;
+    expect(Math.round(Math.min(box.width, box.height))).toBeGreaterThanOrEqual(44);
+    await close.click();
+    await expect(page.locator(overlay)).not.toHaveClass(/active/);
+});
+
+test('help: two columns that line up, and long text wraps inside its column, at 320px too', async ({
+    page,
+    isMobile,
+}) => {
+    if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/about/');
+    await page.locator('.nav-terminal-btn').click();
+    const input = page.locator('#terminal-input');
+    await input.fill('help');
+    await input.press('Enter');
+    await expect(page.locator('#terminal-body')).toContainText('Tip: use Tab');
+    const cols = await page.locator('.term-row').evaluateAll((rows) =>
+        rows.map((r) => {
+            const [name, desc] = [...r.children].map((c) => c.getBoundingClientRect());
+            return { x: Math.round(desc!.x), clear: desc!.x - name!.right >= 0 };
+        }),
+    );
+    expect(cols.length).toBeGreaterThan(10);
+    expect(new Set(cols.map((c) => c.x)).size).toBe(1);
+    expect(cols.every((c) => c.clear)).toBe(true);
+    const over = await page
+        .locator('#terminal-body')
+        .evaluate((b) => b.scrollWidth - b.clientWidth);
+    expect(over).toBeLessThanOrEqual(0);
+});
+
+test('matrix: no rain while motion is reduced', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/about/');
+    await page.locator('.nav-terminal-btn').click();
+    await page.locator('#terminal-input').fill('matrix');
+    await page.locator('#terminal-input').press('Enter');
+    await expect(page.locator('#terminal-body')).toContainText('stays off while motion is reduced');
+    await expect(page.locator('#matrix-easter-egg')).toHaveCount(0);
+});
+
 test('skills and experience commands are generated from the data files', async ({ page }) => {
     await page.goto('/contact/');
     await page.locator('.nav-terminal-btn').click();
