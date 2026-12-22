@@ -36,11 +36,12 @@ const mini = (style: 'bubble' | 'wild') =>
             <span class="logo-bracket">[</span>SL<span class="logo-bracket">]</span>
         </a>
         <nav class="nav-links" id="nav" aria-label="Main navigation">
-            {ROUTES.filter((r) => r.nav !== false).map((r) => (
+            {ROUTES.filter((r) => r.nav !== false).map((r, i) => (
                 <a
                     href={r.path}
                     class:list={[isActive(r.path) && 'active']}
                     aria-current={isActive(r.path) ? 'page' : undefined}
+                    style={`--i:${i + 1}`}
                 >
                     {r.name}
                 </a>

@@ -126,6 +126,13 @@ function obstacles(): Rect[] {
         range.selectNodeContents(n);
         for (const r of range.getClientRects()) if (r.width && r.height) out.push(docRect(r));
     }
+    // A sticky column slides down beside its neighbour, so its whole run is taken, not just where it is
+    // now (R115).
+    const side = document.querySelector('.about-sidebar');
+    if (side && getComputedStyle(side).position === 'sticky') {
+        const run = docRect(side.parentElement!.getBoundingClientRect());
+        out.push({ ...run, w: side.clientWidth });
+    }
     return out.filter((r) => r.w > 0 && r.h > 0);
 }
 

@@ -30,7 +30,7 @@ const contentHits = (page: Page) =>
         const visible = (el: Element) => el.checkVisibility();
         // Fixed UI (the header, the paint kit) floats over everything, wall included: not content
         // a piece sits under (wall.ts skips it too, R56).
-        const skip = '.wall-piece, .paint-kit, .site-header';
+        const skip = '.wall-piece, .paint-kit, .site-header, .skip-link, .terminal-overlay';
         // Boxes that are content as a whole…
         const boxes = [
             ...document.querySelectorAll(
@@ -96,6 +96,27 @@ for (const path of ART_PAGES) {
         }
     });
 }
+
+test('the sticky About sidebar never slides over a piece (R115)', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'the sidebar only sticks beside the text on wide screens');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/about/');
+    await ready(page);
+    // Go through once first: the skill graph loads when seen, and the wall moves out of its way.
+    const walk = async (each: (y: number) => Promise<void>) => {
+        const end = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+        for (let y = 0; y <= end; y += 400) await each(y);
+    };
+    await walk(async (y) => {
+        await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), y);
+        await page.waitForTimeout(60);
+    });
+    await page.waitForTimeout(2000);
+    await walk(async (y) => {
+        await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), y);
+        expect(await contentHits(page), `scrolled to ${y}`).toEqual([]);
+    });
+});
 
 test('a new visit paints a new wall', async ({ page }) => {
     await page.goto('/');

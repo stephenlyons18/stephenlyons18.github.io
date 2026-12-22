@@ -1,8 +1,8 @@
 {
     "pages": {
         "/": {
-            "js": 65,
-            "css": 59,
+            "js": 66,
+            "css": 60,
             "font": 30,
             "img": 10,
             "html": 186,
@@ -10,23 +10,23 @@
         },
         "/about/": {
             "js": 335,
-            "css": 59,
+            "css": 60,
             "font": 30,
             "img": 10,
             "html": 75,
             "data": 101
         },
         "/projects/": {
-            "js": 65,
-            "css": 59,
+            "js": 66,
+            "css": 60,
             "font": 30,
             "img": 100,
             "html": 81,
             "data": 101
         },
         "/contact/": {
-            "js": 65,
-            "css": 59,
+            "js": 66,
+            "css": 60,
             "font": 30,
             "img": 10,
             "html": 59,
@@ -41,8 +41,8 @@
             "data": 1
         },
         "/404.html": {
-            "js": 65,
-            "css": 59,
+            "js": 66,
+            "css": 60,
             "font": 30,
             "img": 10,
             "html": 42,
