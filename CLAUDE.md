@@ -34,7 +34,7 @@ hand-offs. The board and PRs are the coordination layer.
   run `gh workflow run ci.yml --ref <head-branch>` to put the check on its head commit.
 - `dev`: integration. Default base for normal work.
 - `epic/<name>`: an **epic branch**, cut from `dev` for a group of related items. **Open now:** none.
-  The last one, `epic/polish-v2` (R109–R121 and R91: site audit, readability, layout and motion), merged into `dev`.
+  The last one, `epic/polish-v2` (R109–R122 and R91: site audit, readability, layout and motion), merged into `dev`.
   While an epic exists, work-item branches are cut from
   it and PR into it. When the epic is done, it PRs into `dev` as one grouped PR (that's where the user signs off),
   and the branch is deleted after merge. With no epic open, items branch from and PR into `dev`.

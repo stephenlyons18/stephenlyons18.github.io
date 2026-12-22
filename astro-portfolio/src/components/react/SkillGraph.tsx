@@ -89,19 +89,22 @@ export default function SkillGraph({ height = 700 }: { height?: number }) {
     const [zoomLevel, setZoomLevel] = useState(1);
     const [activeCategories, setActiveCategories] = useState<Set<SkillCategory>>(new Set());
     const [hoveredName, setHoveredName] = useState<string | null>(null);
-    const [viewMode, setViewMode] = useState<ViewMode>(() =>
-        typeof window !== 'undefined' && window.innerWidth < MOBILE_BREAKPOINT ? 'list' : 'graph',
-    );
-    const [isMobile, setIsMobile] = useState(
-        typeof window !== 'undefined' && window.innerWidth < MOBILE_BREAKPOINT,
-    );
+    // Start as the built HTML does (wide, graph), or React can't match it and redraws the lot (R122);
+    // a phone switches to its list before anything is painted.
+    const [viewMode, setViewMode] = useState<ViewMode>('graph');
+    const [isMobile, setIsMobile] = useState(false);
+    useLayoutEffect(() => {
+        if (window.innerWidth >= MOBILE_BREAKPOINT) return;
+        // oxlint-disable-next-line react/set-state-in-effect -- the width isn't known until after hydration
+        setIsMobile(true);
+        setViewMode('list');
+    }, []);
 
     // On mobile, cap the canvas height so users can still scroll past it without
     // getting trapped in the canvas. ~70% of viewport height feels right.
-    const effectiveHeight =
-        isMobile && typeof window !== 'undefined'
-            ? Math.min(900, Math.max(520, Math.round(window.innerHeight * 1.05)))
-            : height;
+    const effectiveHeight = isMobile
+        ? Math.min(900, Math.max(520, Math.round(window.innerHeight * 1.05)))
+        : height;
 
     function setHover(n: GraphNode | null) {
         hoveredRef.current = n;
